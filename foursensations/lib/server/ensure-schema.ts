@@ -70,3 +70,22 @@ export async function ensureStoreSchemaExtras(): Promise<void> {
   }
   await ensured;
 }
+
+let fulfillmentSchema: Promise<void> | null = null;
+export async function ensureFulfillmentEmailSchema(): Promise<void> {
+  if (!fulfillmentSchema) {
+    fulfillmentSchema = (async () => {
+      // Render no ejecuta migraciones automáticamente: tabla aditiva para avisos del kanban.
+      // Un fallo debe propagarse: no confirmar un cambio que no pudo guardar su aviso.
+      await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "OrderFulfillmentEmail" (
+        "id" TEXT PRIMARY KEY, "orderId" TEXT NOT NULL, "stage" INTEGER NOT NULL,
+        "stageAt" TIMESTAMP(3) NOT NULL, "payload" JSONB NOT NULL,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "claimedAt" TIMESTAMP(3), "sentAt" TIMESTAMP(3), "skippedAt" TIMESTAMP(3), "lastError" TEXT,
+        UNIQUE ("orderId", "stageAt")
+      )`);
+      await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "OrderFulfillmentEmail_pending_idx" ON "OrderFulfillmentEmail" ("sentAt", "skippedAt", "createdAt")`);
+    })().catch((error) => { fulfillmentSchema = null; throw error; });
+  }
+  await fulfillmentSchema;
+}

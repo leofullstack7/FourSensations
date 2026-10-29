@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { orderPayloadForEmail } from "@/lib/server/email/order-notification";
+import { readShippingAddress } from "@/lib/shipping-address";
 import { sendTransactionalEmail } from "@/lib/server/email/send";
 import { getWhatsAppDisplayNumber } from "@/lib/storefront-contact";
 import {
@@ -25,7 +26,7 @@ function extractShippingMeta(shippingAddress: Prisma.JsonValue): {
         : {};
     return {
       zoneId: typeof addr.shippingZoneId === "string" ? addr.shippingZoneId.trim() : "",
-      neighborhood: typeof addr.neighborhood === "string" ? addr.neighborhood.trim() : typeof addr.line2 === "string" ? addr.line2.trim() : "",
+      neighborhood: readShippingAddress(shippingAddress).neighborhood,
       documentNumber: typeof addr.documentNumber === "string" ? addr.documentNumber.trim() : "",
       fulfillment: typeof addr.fulfillment === "string" ? addr.fulfillment.trim() : "",
       couponCode: typeof addr.couponCode === "string" ? addr.couponCode.trim() : "",

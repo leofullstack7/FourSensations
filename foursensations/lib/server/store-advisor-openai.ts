@@ -20,6 +20,7 @@ import {
 import { JULI_CATALOG_RULES } from "@/lib/juli-knowledge";
 import { WHATSAPP_BUSINESS_DISPLAY } from "@/lib/storefront-contact";
 import type { StoreProduct } from "@/lib/types/product";
+import { selectChatProducts } from "@/lib/emma/chat-relevance";
 import { isOpenAiConfigured } from "@/lib/server/product-ai-openai";
 
 type LlmAdvisorInput = {
@@ -66,7 +67,8 @@ function buildLlmPrompt(input: LlmAdvisorInput, ranked: { product: StoreProduct;
 
 Mantén el hilo. Recomienda SOLO productos Four Sensations del CATÁLOGO (ids exactos).
 ${JULI_CATALOG_RULES}
-1-3 frases, español Colombia, como Juli: cercana y experta.
+1-3 frases, español Colombia, como EMMA: cercana y experta.
+Recomienda como máximo dos productos, únicamente si cada uno cubre una necesidad explícita y distinta. No rellenes la lista. No recomiendes perfumes para tratar resequedad, frizz, daño, caspa o caída. Si falta información, pregunta antes de recomendar. No atribuyas daño solo por tinte o decoloración. Identifícate siempre como EMMA.
 
 Despacho desde Manizales · Máx. 2 días hábiles para preparar el pedido (no es fecha de entrega) · Pago en línea (Mercado Pago) · Sin cambios comerciales por gusto · Garantía legal sí · Four Sensations — El Club de los Cabellos Perfectos.
 WhatsApp de atención: ${WHATSAPP_BUSINESS_DISPLAY}.
@@ -134,7 +136,8 @@ export async function generateStoreAdvisorReply(input: LlmAdvisorInput): Promise
   }
 
   const searchQuery = buildAdvisorSearchQueryWithHistory(input.message, historyTurns);
-  const ranked = scoreProductsForQuery(input.products, searchQuery).slice(0, LLM_TOP_PRODUCTS);
+  const ranked = selectChatProducts(scoreProductsForQuery(input.products, searchQuery), searchQuery).slice(0, LLM_TOP_PRODUCTS);
+  if (ranked.length === 0) return rulesReply;
 
   const { apiKey, model } = getOpenAiConfig();
 
@@ -152,7 +155,7 @@ export async function generateStoreAdvisorReply(input: LlmAdvisorInput): Promise
         {
           role: "system",
           content:
-            "Eres Juli, asesora IA de Four Sensations. Solo JSON válido. Recomiendas productos reales de la tienda; invitas al carrito o favoritos.",
+            "Eres EMMA, asesora IA de Four Sensations. Solo JSON válido. Recomiendas productos reales de la tienda; invitas al carrito o favoritos.",
         },
         { role: "user", content: buildLlmPrompt(input, ranked) },
       ],
@@ -169,13 +172,15 @@ export async function generateStoreAdvisorReply(input: LlmAdvisorInput): Promise
   if (!content) throw new Error("OpenAI sin contenido");
 
   const parsed = parseAdvisorJson(content);
-  const text = typeof parsed.text === "string" ? parsed.text.trim() : "";
+  const text = typeof parsed.text === "string" ? parsed.text.trim().replace(/\bjuli\b/gi, "EMMA") : "";
   if (!text) throw new Error("JSON sin texto");
 
-  const validIds = new Set(input.products.map((p) => p.id));
-  const productIds = (Array.isArray(parsed.productIds) ? parsed.productIds : [])
+  const validIds = new Set(ranked.map((p) => p.product.id));
+  const productIds = [...new Set(Array.isArray(parsed.productIds) ? parsed.productIds : [])]
     .filter((id): id is string => typeof id === "string" && validIds.has(id))
-    .slice(0, 6);
+    .slice(0, 2);
+  // No mostrar texto de una respuesta que haya inventado productos fuera de sus candidatos.
+  if (Array.isArray(parsed.productIds) && parsed.productIds.some((id) => !validIds.has(id))) return rulesReply;
 
   const productHints: Record<string, string> = {};
   if (parsed.productNotes && typeof parsed.productNotes === "object") {

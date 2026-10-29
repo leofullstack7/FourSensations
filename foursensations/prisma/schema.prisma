@@ -329,6 +329,23 @@ model Order {
   @@index([fulfillmentStageAt])
 }
 
+/// Aviso persistente de cada cambio real del kanban. Permite reintentar sin repetir envíos exitosos.
+model OrderFulfillmentEmail {
+  id        String    @id @default(cuid())
+  orderId   String
+  stage     Int
+  stageAt   DateTime
+  payload   Json
+  createdAt DateTime  @default(now())
+  claimedAt DateTime?
+  sentAt    DateTime?
+  skippedAt DateTime?
+  lastError String?
+
+  @@unique([orderId, stageAt])
+  @@index([sentAt, skippedAt, createdAt])
+}
+
 model OrderItem {
   id          String  @id @default(cuid())
   orderId     String

@@ -17,6 +17,7 @@ import { POLICY_PAYMENTS_ONE_LINER, POLICY_RETURNS_JULI, POLICY_SHIPPING_ONE_LIN
 import { getCatalogKnowledgeBlob, getCatalogProductCopy } from "@/lib/catalog-product-copy";
 import { formatJuliCatalogLine, juliCatalogBoost, juliMatchHint } from "@/lib/juli-knowledge";
 import type { StoreProduct } from "@/lib/types/product";
+import { chatProductEvidence, selectChatProducts } from "@/lib/emma/chat-relevance";
 
 export type AiChatRole = "bot" | "user";
 
@@ -67,7 +68,7 @@ export const STORE_ADVISOR_KNOWLEDGE = {
   returns: `${POLICY_RETURNS_JULI} WhatsApp ${WHATSAPP_BUSINESS_DISPLAY}.`,
   whatsapp: `Nuestro WhatsApp de atención es ${WHATSAPP_BUSINESS_DISPLAY}. Escríbenos para pedidos, asesoría, garantía legal o novedades de transporte (no hay cambios por gusto).`,
   scope:
-    "Soy Juli, tu aliada de Four Sensations: te escucho y te recomiendo productos propios de la tienda según lo que tu cabello necesita.",
+    "Soy EMMA, tu aliada de Four Sensations: te escucho y te recomiendo productos propios de la tienda según lo que tu cabello necesita.",
 } as const;
 
 const INTENT_SYNONYMS: Record<string, string[]> = {
@@ -138,8 +139,7 @@ export function buildAdvisorSearchQueryWithHistory(
   if (last?.role === "user" && normalizeAdvisorText(last.text) === normalizeAdvisorText(current.trim())) {
     prior = prior.slice(0, -1);
   }
-  const effective = resolveEffectiveUserMessage(current, [...prior, { role: "user", text: current }]);
-  return buildAdvisorSearchQueryFromTurns(prior, effective);
+  return resolveEffectiveUserMessage(current, [...prior, { role: "user", text: current }]);
 }
 
 export function productSearchBlob(p: StoreProduct): string {
@@ -212,6 +212,8 @@ function parseMaxPriceCop(query: string): number | null {
 }
 
 export function explainProductMatch(product: StoreProduct, queryTokens: Set<string>, rawQuery = ""): string {
+  const evidence = chatProductEvidence(product, rawQuery);
+  if (evidence.length) return evidence.join(" · ");
   const juliHint = juliMatchHint(product, rawQuery || [...queryTokens].join(" "));
   if (juliHint) return juliHint;
 
@@ -251,10 +253,12 @@ export function scoreProductsForQuery(
   const scored: { product: StoreProduct; score: number }[] = [];
 
   for (const product of products) {
+    const evidence = chatProductEvidence(product, query);
+    if (evidence.length === 0 || (maxPrice != null && product.price > maxPrice)) continue;
     const blob = productSearchBlob(product);
     const nameNorm = normalizeAdvisorText(product.name);
     const brandNorm = normalizeAdvisorText(product.brand);
-    let score = 0;
+    let score = evidence.length * 100;
 
     if (nameNorm.includes(query)) score += 14;
     if (blob.includes(query)) score += 8;
@@ -382,7 +386,7 @@ export const ADVISOR_QUICK_PROMPTS = [
     text: "Tengo mucho frizz y el cabello rebelde",
     searchQuery: "frizz encrespado shine gloss dulce renacer fantasia natural",
     intro:
-      "El frizz se calma con nutrición + un buen finalizador. Mira lo que Juli te arma con productos de la tienda:",
+      "El frizz se calma con nutrición + un buen finalizador. Mira lo que EMMA te arma con productos de la tienda:",
   },
   {
     id: "repair",
@@ -438,8 +442,8 @@ export function buildAdvisorReplyForQuickPrompt(
   }
 
   const preset = getQuickPromptConfig(promptId);
-  const ranked = scoreProductsForQuery(products, preset.searchQuery);
-  const top = ranked.slice(0, 6);
+  const ranked = scoreProductsForQuery(products, preset.text);
+  const top = selectChatProducts(ranked, preset.text);
   const queryTokens = expandQueryTokens(preset.searchQuery);
   const topScore = top[0]?.score ?? 0;
   const secondScore = top[1]?.score ?? 0;
@@ -448,7 +452,7 @@ export function buildAdvisorReplyForQuickPrompt(
   if (top.length > 0 && topScore >= 4) {
     const productHints: Record<string, string> = {};
     for (const { product } of top) {
-      productHints[product.id] = explainProductMatch(product, queryTokens, preset.searchQuery);
+      productHints[product.id] = explainProductMatch(product, queryTokens, preset.text);
     }
     return {
       confidence: Math.max(confidence, 0.72),
@@ -486,14 +490,14 @@ export function buildAdvisorReply(
     };
   }
 
-  if (matchesAny(trimmed, GREETINGS) && (options.historyTurns?.length ?? options.history?.length ?? 0) < 2) {
+  if (GREETINGS.includes(normalizeAdvisorText(trimmed).replace(/[!¡?.¿]/g, "").trim()) && (options.historyTurns?.length ?? options.history?.length ?? 0) < 2) {
     return {
       confidence: 0,
       engine,
       messages: [
         {
           role: "bot",
-          text: "Hola, soy Juli 💜 Cuéntame qué le pasa a tu cabello — sequedad, frizz, caída, cuero cabelludo… — y te armo una recomendación con productos Four Sensations.",
+          text: "Hola, soy EMMA 💜 Cuéntame qué le pasa a tu cabello — sequedad, frizz, caída, cuero cabelludo… — y te armo una recomendación con productos Four Sensations.",
         },
       ],
     };
@@ -562,7 +566,7 @@ export function buildAdvisorReply(
       ? buildAdvisorSearchQueryWithHistory(trimmed, historyTurns)
       : buildAdvisorSearchQuery(trimmed, options.history?.slice(0, -1));
   const ranked = scoreProductsForQuery(products, searchQuery);
-  const top = ranked.slice(0, 6);
+  const top = selectChatProducts(ranked, searchQuery);
   const topScore = top[0]?.score ?? 0;
   const secondScore = top[1]?.score ?? 0;
   const confidence = confidenceFromScore(topScore, secondScore);
@@ -648,5 +652,5 @@ export const AI_PRODUCT_ATTRIBUTE_GUIDE = {
     "momentoUso — día, noche, post-ducha",
   ],
   tintes: ["tintFamily", "tintType", "tintLevel", "tintGroup"],
-  note: "Juli usa fichas del catálogo oficial (idealFor, beneficios) más name, tags y descripción. Recomienda solo productos Four Sensations.",
+  note: "EMMA usa fichas del catálogo oficial (idealFor, beneficios) más name, tags y descripción. Recomienda solo productos Four Sensations.",
 } as const;

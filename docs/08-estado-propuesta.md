@@ -20,7 +20,7 @@ Código de la tienda: `foursensations/` · local: `npm run dev` → http://local
 ### Fase 1 — Textos, metadatos, voz de marca — **Hecho**
 
 - Nombre Four Sensations, metadatos SEO, topbar, WhatsApp/correo oficiales en copy.
-- Asesor IA = **Juli** (no Ginna), con KB capilar (`lib/juli-knowledge.ts`).
+- Asesor IA = **EMMA** (no Ginna), con KB capilar (`lib/juli-knowledge.ts`).
 - Componente de innovación renombrado a `BrandInnovationStrip`.
 - Quedan aliases internos `GINNA_*` deprecados en `lib/ai-advisor-persona.ts` (no se ven al cliente). Un grep de “Ginna” en UI pública no debería mostrar marca; sí puede aparecer en `marca/GUIA_*` y `referencia/`.
 
@@ -51,7 +51,7 @@ Selector de **marcas** del header: **quitado** (solo existe Four Sensations).
 
 Páginas de envío, privacidad y términos con Manizales, 2 días hábiles, Envía/Interrapidísimo, sin envío gratis inventado, sin tienda, sin same-day.
 
-**Falta:** revisión de un abogado antes de publicar. El microcopy de la tienda (modal, home, footer, Juli, checkout, correos) ya está alineado con estas páginas: sin «7 días de devolución», sin envío gratis inventado, sin Bold como medio actual.
+**Falta:** revisión de un abogado antes de publicar. El microcopy de la tienda (modal, home, footer, EMMA, checkout, correos) ya está alineado con estas páginas: sin «7 días de devolución», sin envío gratis inventado, sin Bold como medio actual.
 
 ### Fase 6 — Contacto, envío, footer — **Hecho** (confirmar datos)
 
@@ -65,7 +65,7 @@ Ver sección 3 de este archivo y `docs/07-cuentas-de-servicio.md`.
 
 ### Fase 8 — QA / lanzamiento — **Falta**
 
-- `npm run build` en limpio y pase visual (home, ficha, checkout, admin, legales, cuenta, Juli).
+- `npm run build` en limpio y pase visual (home, ficha, checkout, admin, legales, cuenta, EMMA).
 - Grep final de copy visible de GinnaBeauty.
 - Deploy en hosting **nuevo** + dominio (no Render/GitHub de Ginna).
 
@@ -86,7 +86,7 @@ Ver sección 3 de este archivo y `docs/07-cuentas-de-servicio.md`.
 | 07.9 Bold | **Omitido** salvo que lo pidas |
 | 07.10 Resend | **Parcial:** API key local; SPF/DKIM espera dominio |
 | 07.11 WhatsApp | **Parcial:** número en env; confirmar oficial |
-| 07.12 OpenAI (Juli / fichas admin) | **Falta** confirmar si la key está en local y si se usa en prod |
+| 07.12 OpenAI (EMMA / fichas admin) | **Falta** confirmar si la key está en local y si se usa en prod |
 | 07.13 Hosting Render nuevo | **Falta** |
 | 07.14 Prueba env-check + admin | **Parcial:** se puede hacer ya en local |
 
@@ -117,9 +117,9 @@ Galería completa del SKU, zoom/lupa, lightbox, card de compra, botón **Abrir f
 
 Logos actuales (`logo1`, etc.), héroes, botón Descúbrelos, menú fijo.
 
-### Juli (chat IA) — **Hecho** (OpenAI en prod es 07.12)
+### EMMA (chat IA) — **Hecho** (OpenAI en prod es 07.12)
 
-Nombre Juli, chips capilares, recomendaciones en slider.  
+Nombre EMMA, chips capilares, recomendaciones en slider.
 Tarjetas del chat: **pequeñas y verticales** (≈108px, foto 3:4).  
 **Falta:** confirmar que no mueve el scroll de la página; afinado visual si pides otro tamaño.
 

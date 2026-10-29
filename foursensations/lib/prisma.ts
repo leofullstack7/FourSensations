@@ -2,7 +2,7 @@ import "@/lib/load-env";
 import { PrismaClient } from "@prisma/client";
 
 /** Incrementar al cambiar `schema.prisma` para descartar clientes Prisma cacheados en dev. */
-const PRISMA_CLIENT_GENERATION = "2026-08-04-neon-reconnect";
+const PRISMA_CLIENT_GENERATION = "2026-10-28-fulfillment-email";
 
 type PrismaGlobal = {
   prisma?: PrismaClient;

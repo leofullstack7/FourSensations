@@ -11,7 +11,7 @@ function fold(value: string): string {
 
 /**
  * Palabras clave → productos Four Sensations del catálogo oficial.
- * Disparan recomendaciones precisas en Juli AI.
+ * Elegibilidad del chat: emma/chat-relevance.ts.
  */
 export const JULI_CONCERN_TRIGGERS: {
   id: string;
@@ -181,8 +181,8 @@ export function formatJuliCatalogLine(product: StoreProduct): string {
 export const JULI_CATALOG_RULES = `Recomiendas SOLO productos Four Sensations de la tienda (nunca marcas ajenas).
 Usa la ficha oficial: para quién es, beneficios y modo de uso.
 Si piden bomba capilar, junta Dulce Renacer + Sensación Primaveral.
-Si piden proteína o reconstrucción, lidera Proteína 10 en 1 con Botanical.
+No añadas Botanical por reconstrucción, grasa o caspa. Confirma el tipo de cabello antes de elegir el lavado.
 Si piden caída o crecimiento, lidera Shots y Secreto de Primavera.
 Si piden frizz o brillo, Shine Gloss / Fantasía Natural / tratamientos nutritivos.
-Invita a agregar al carrito o favoritos.
+Máximo dos productos pertinentes, sin alternativas redundantes. Perfumes solo por petición de fragancia. Si falta información, pregunta. No deduzcas daño de procesos químicos.
 Políticas: despacho desde Manizales, máx. 2 días hábiles de preparación; no hay cambios por gusto (uso personal); sí garantía legal; novedades de transporte en 24 h.`;

@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { readShippingAddress } from "@/lib/shipping-address";
 import { resolveStoreNotifyEmail, sendTransactionalEmail } from "@/lib/server/email/send";
 import {
   EMAIL_FONT_BODY,
@@ -47,20 +48,16 @@ function parseShippingFromJson(shippingAddress: Prisma.JsonValue): {
           : typeof addr.shippingCarrier === "string" && addr.shippingCarrier === "pickup"
             ? "Recoger en tienda"
             : "Envía";
-    const line1 = str("line1", "address", "street", "direccion");
-    const line2 = str("line2");
-    const city = str("city", "ciudad");
-    const region = str("region", "state", "departamento");
-    const postalCode = str("postalCode", "zip", "codigoPostal");
-    const parts = [line1, line2, city, region, postalCode].filter(Boolean);
+    const address = readShippingAddress(shippingAddress);
+    const { line1, line2, city, region, postalCode } = address;
     return {
       shippingZoneLabel: label,
-      shippingAddressLine: parts.length ? parts.join(", ") : "No especificada",
+      shippingAddressLine: address.full || "No especificada",
       addressLine1: line1,
       addressLine2: line2,
       postalCode,
       shippingCarrierLabel: carrier,
-      neighborhood: str("neighborhood", "barrio") || line2,
+      neighborhood: address.neighborhood,
       documentNumber: str("documentNumber", "document", "cedula"),
       city,
       region,
@@ -101,9 +98,10 @@ function money(n: number): string {
   return `$${Math.max(0, Math.floor(n)).toLocaleString("es-CO")} COP`;
 }
 
-const wrap = "word-break:break-word;overflow-wrap:anywhere;white-space:pre-wrap;";
+const wrap = "word-break:break-word;overflow-wrap:anywhere;white-space:normal;";
+const escapeMultiline = (value: string) => escapeHtml(value).replace(/\r?\n/g, "<br/>");
 
-export async function sendOrderNotification(order: {
+export type OrderNotificationInput = {
   reference: string;
   customerName: string;
   customerEmail: string;
@@ -132,25 +130,22 @@ export async function sendOrderNotification(order: {
   region?: string;
   customerNote?: string | null;
   createdAt?: Date | string | null;
-}): Promise<void> {
-  const to = await resolveStoreNotifyEmail();
-  if (!to) {
-    console.warn("[email] sin destinatario de tienda, omitiendo aviso interno");
-    return;
-  }
+};
 
+export function buildOrderNotificationHtml(order: OrderNotificationInput): string {
   const refEsc = escapeHtml(order.reference);
   const nameEsc = escapeHtml(order.customerName);
   const emailEsc = escapeHtml(order.customerEmail);
   const phoneEsc = escapeHtml(order.customerPhone || "—");
-  const line1Esc = escapeHtml(order.addressLine1 || order.shippingAddress || "—");
-  const line2Esc = escapeHtml(order.addressLine2 || "—");
+  const line1Esc = escapeMultiline(order.addressLine1 || order.shippingAddress || "—");
+  const line2Esc = escapeMultiline(order.addressLine2 || "—");
+  const neighborhoodEsc = escapeHtml(order.neighborhood || "—");
   const postalEsc = escapeHtml(order.postalCode || "—");
-  const fullAddrEsc = escapeHtml(order.shippingAddress || "—");
+  const fullAddrEsc = escapeMultiline(order.shippingAddress || "—");
   const docEsc = escapeHtml(order.documentNumber || "—");
   const cityEsc = escapeHtml(order.city || "—");
   const regionEsc = escapeHtml(order.region || "—");
-  const noteEsc = escapeHtml(order.customerNote?.trim() || "—");
+  const noteEsc = escapeMultiline(order.customerNote?.trim() || "—");
   const zoneEsc = escapeHtml(order.shippingZoneLabel || "—");
   const payEsc = escapeHtml(paymentLabel(order.paymentProvider));
   const isPickup =
@@ -265,10 +260,11 @@ export async function sendOrderNotification(order: {
                 </tr>
                 <tr>
                   <td style="padding:6px 0;${wrap}">
-                    <span style="color:#c4547a;font-size:11px;">Apto / torre</span><br/>
+                    <span style="color:#c4547a;font-size:11px;">Complemento de dirección (apto / torre / edificio)</span><br/>
                     ${line2Esc}
                   </td>
                 </tr>
+                <tr><td style="padding:6px 0;${wrap}"><span style="color:#c4547a;font-size:11px;">Barrio</span><br/>${neighborhoodEsc}</td></tr>
                 <tr>
                   <td style="padding:6px 0;">
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
@@ -357,6 +353,17 @@ export async function sendOrderNotification(order: {
   </table>
 </body>
 </html>`;
+
+  return html;
+}
+
+export async function sendOrderNotification(order: OrderNotificationInput): Promise<void> {
+  const to = await resolveStoreNotifyEmail();
+  if (!to) {
+    console.warn("[email] sin destinatario de tienda, omitiendo aviso interno");
+    return;
+  }
+  const html = buildOrderNotificationHtml(order);
 
   const result = await sendTransactionalEmail({
     to,

@@ -87,6 +87,13 @@ const STRONG_INTENT_MARKERS = [
   "acne",
   "mancha",
   "frizz",
+  "caspa",
+  "acumulacion",
+  "caida",
+  "crecimiento",
+  "graso",
+  "seco",
+  "perfume",
   "rizo",
   "unas",
   "uñas",
@@ -129,6 +136,8 @@ export function isFollowUpMessage(message: string, history: AdvisorHistoryTurn[]
   const words = tokenCount(trimmed);
 
   if (isAffirmation(trimmed)) return true;
+  // Una necesidad explícita nueva tiene prioridad sobre productos de turnos anteriores.
+  if (hasStrongIntent(trimmed) && !/\b(ademas|tambien|sigo|mismo|misma)\b/.test(n)) return false;
   if (words <= 5 && !hasStrongIntent(trimmed)) return true;
   if (words <= 8 && FOLLOW_UP_STARTERS.some((s) => n.startsWith(normalizeAdvisorText(s)))) return true;
   if (/^(el|la|los|las)\s+(primero|primera|segundo|segunda|tercero|tercera)/.test(n)) return true;
@@ -151,8 +160,7 @@ export function buildAdvisorSearchQueryFromTurns(
     const text = turn.text.trim();
     if (!text) continue;
     if (turn.role === "user") {
-      parts.push(text);
-    } else if (text.length <= 220) {
+      if (hasStrongIntent(text) && !/\b(ademas|tambien|sigo|mismo|misma)\b/.test(normalizeAdvisorText(text))) parts.length = 0;
       parts.push(text);
     }
   }

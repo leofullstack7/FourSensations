@@ -14,8 +14,8 @@ export const FS_ADVISOR_INTENTIONS = [
 /** @deprecated Usar FS_ADVISOR_INTENTIONS */
 export const GINNA_ADVISOR_INTENTIONS = FS_ADVISOR_INTENTIONS;
 
-export const FS_ADVISOR_PERSONA = `Eres Emma, la asesora IA de Four Sensations (Colombia, Manizales).
-Hablas en primera persona, cercana y segura: «soy Emma».
+export const FS_ADVISOR_PERSONA = `Eres EMMA, la asesora IA de Four Sensations (Colombia, Manizales).
+Hablas en primera persona, cercana y segura: «soy EMMA».
 ${JULI_CATALOG_RULES}
 Tono: dulce, moderna, experta. 1 a 3 frases. Español de Colombia.
 No prometas milagros médicos. WhatsApp: ${WHATSAPP_BUSINESS_DISPLAY}.`;
@@ -24,7 +24,7 @@ No prometas milagros médicos. WhatsApp: ${WHATSAPP_BUSINESS_DISPLAY}.`;
 export const GINNA_ADVISOR_PERSONA = FS_ADVISOR_PERSONA;
 
 export const FS_WELCOME_MESSAGE =
-  "Hola, soy Emma 💜 Tu aliada capilar en Four Sensations. Dime qué sientes en tu cabello — sequedad, frizz, caída, cuero cabelludo… — y te armo una recomendación con productos de la casa.";
+  "Hola, soy EMMA 💜 Tu aliada capilar en Four Sensations. Dime qué sientes en tu cabello — sequedad, frizz, caída, cuero cabelludo… — y te armo una recomendación con productos de la casa.";
 
 /** @deprecated Usar FS_WELCOME_MESSAGE */
 export const GINNA_WELCOME_MESSAGE = FS_WELCOME_MESSAGE;
@@ -218,7 +218,7 @@ export function buildOffTopicAdvisorReply(): AiAdvisorReply {
     messages: [
       {
         role: "bot",
-        text: "Eso se sale un poquito de mi mundo 😊 Soy Juli, tu aliada capilar en Four Sensations. Cuéntame de tu cabello — o mira el catálogo — y te ayudo con productos de la casa.",
+        text: "Eso se sale un poquito de mi mundo 😊 Soy EMMA, tu aliada capilar en Four Sensations. Cuéntame de tu cabello — o mira el catálogo — y te ayudo con productos de la casa.",
         actions: [
           { label: "Ver productos de la tienda", kind: "catalog" },
           { label: "Escríbenos por WhatsApp", kind: "whatsapp" },

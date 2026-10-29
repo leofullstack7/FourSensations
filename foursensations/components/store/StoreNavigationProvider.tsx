@@ -25,6 +25,8 @@ type StoreNavigationContextValue = {
   isNavigating: boolean;
   navigateTo: (href: string) => void;
   categoryNavFilters: CategoryNavFilters | null;
+  checkoutReturnHref: string;
+  returnFromCheckout: () => void;
 };
 
 const StoreNavigationContext = createContext<StoreNavigationContextValue | null>(null);
@@ -115,6 +117,37 @@ export function StoreNavigationProvider({ children }: { children: ReactNode }) {
   const hideNavTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sameRouteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closingRef = useRef(false);
+  const previousRouteRef = useRef<string | null>(null);
+  const canGoBackFromCheckoutRef = useRef(false);
+  const [checkoutReturnHref, setCheckoutReturnHref] = useState("/");
+
+  useLayoutEffect(() => {
+    const current = hrefKey(pathname, searchParams);
+    const previous = previousRouteRef.current;
+    if (pathname === "/checkout" && previous && !previous.startsWith("/checkout")) {
+      setCheckoutReturnHref(previous);
+      canGoBackFromCheckoutRef.current = true;
+    } else if (!pathname.startsWith("/checkout")) {
+      setCheckoutReturnHref(current);
+      canGoBackFromCheckoutRef.current = false;
+      try { sessionStorage.setItem("fs-checkout-return", current); } catch { /* almacenamiento opcional */ }
+    } else if (previous == null) {
+      try {
+        const saved = sessionStorage.getItem("fs-checkout-return");
+        if (saved?.startsWith("/")) {
+          const url = new URL(saved, window.location.origin);
+          if (isInternalStoreUrl(url, window.location.origin) && !url.pathname.startsWith("/checkout")) setCheckoutReturnHref(`${url.pathname}${url.search}`);
+        }
+      } catch { /* entrada directa: volver al inicio */ }
+    }
+    previousRouteRef.current = current;
+    setCategoryNavFilters(isCategoryHref(current) ? filtersFromSearch(searchParams.toString()) : null);
+  }, [pathname, searchParams]);
+
+  const returnFromCheckout = useCallback(() => {
+    if (canGoBackFromCheckoutRef.current) router.back();
+    else router.push(checkoutReturnHref);
+  }, [router, checkoutReturnHref]);
 
   const clearTimers = useCallback(() => {
     if (hideNavTimerRef.current) {
@@ -163,7 +196,8 @@ export function StoreNavigationProvider({ children }: { children: ReactNode }) {
       if (targetPath === pathname && isCategoryHref(target)) {
         sameRouteTimerRef.current = setTimeout(() => {
           setCategoryNavFilters(filtersFromSearch(targetSearch));
-          window.history.replaceState(null, "", target);
+          // Preservar el árbol de rutas de Next al regresar con el historial del navegador.
+          window.history.replaceState(window.history.state, "", target);
           finishNavigation();
         }, ROUTE_MIN_MS);
         return;
@@ -177,9 +211,9 @@ export function StoreNavigationProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isNavigating || !pendingHrefRef.current) return;
     const pending = pendingHrefRef.current;
-    const { pathname: targetPath } = parseHref(pending);
     const current = hrefKey(pathname, searchParams);
-    if (current === pending || pathname === targetPath) {
+    // No finalizar solo porque coincide el pathname: cancelaría el cambio de filtros pendiente.
+    if (current === pending) {
       finishNavigation();
     }
   }, [pathname, searchParams, isNavigating, finishNavigation]);
@@ -203,6 +237,7 @@ export function StoreNavigationProvider({ children }: { children: ReactNode }) {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const anchor = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+      if (anchor.hasAttribute("data-checkout-back")) return;
 
       const rawHref = anchor.getAttribute("href") ?? "";
       if (rawHref.startsWith("#") || rawHref.startsWith("mailto:") || rawHref.startsWith("tel:")) return;
@@ -237,7 +272,7 @@ export function StoreNavigationProvider({ children }: { children: ReactNode }) {
     ) : null;
 
   return (
-    <StoreNavigationContext.Provider value={{ isNavigating, navigateTo, categoryNavFilters }}>
+    <StoreNavigationContext.Provider value={{ isNavigating, navigateTo, categoryNavFilters, checkoutReturnHref, returnFromCheckout }}>
       {children}
       {overlay && typeof document !== "undefined" ? createPortal(overlay, document.body) : null}
     </StoreNavigationContext.Provider>

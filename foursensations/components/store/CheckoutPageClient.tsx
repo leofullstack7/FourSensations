@@ -38,6 +38,7 @@ import { TechAmbient } from "@/components/ui/TechAmbient";
 import { createCheckoutOrderSchema } from "@/lib/validation/checkout-order";
 import addiLogo from "@/assets/foursensations/payments/addi.png";
 import mercadoPagoLogo from "@/assets/foursensations/payments/mercado-pago.png";
+import { useStoreNavigation } from "@/components/store/StoreNavigationProvider";
 
 function cartLineImageSrc(item: CartLine): string | null {
   const candidates = [item.img, item.imgHover, ...(item.gallery ?? [])];
@@ -101,6 +102,12 @@ function mountBoldButton(opts: {
 }
 
 export function CheckoutPageClient() {
+  const { checkoutReturnHref, returnFromCheckout } = useStoreNavigation();
+  const onCheckoutBack = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    returnFromCheckout();
+  };
   const reduceMotion = useReducedMotion();
   const router = useRouter();
   const itemVariants = useMemo(() => listItem(Boolean(reduceMotion)), [reduceMotion]);
@@ -767,7 +774,7 @@ export function CheckoutPageClient() {
       <div className="gb-co-page">
         <header className="gb-co-header">
           <div className="gb-co-header-inner">
-            <Link href="/" className="gb-co-back">
+            <Link href={checkoutReturnHref} data-checkout-back onClick={onCheckoutBack} className="gb-co-back">
               ← Volver a la tienda
             </Link>
             <span className="gb-co-logo">Four Sensations</span>
@@ -799,7 +806,7 @@ export function CheckoutPageClient() {
 
       <header className="gb-co-header">
         <div className="gb-co-header-inner">
-          <Link href="/" className="gb-co-back">
+          <Link href={checkoutReturnHref} data-checkout-back onClick={onCheckoutBack} className="gb-co-back">
             <span className="gb-co-back__short" aria-hidden>
               ←
             </span>
@@ -808,7 +815,7 @@ export function CheckoutPageClient() {
           <div className="gb-co-brand-wrap">
             <BrandLogo variant="auth" className="gb-co-brand-logo" />
           </div>
-          <Link href="/" className="gb-co-continue">
+          <Link href={checkoutReturnHref} data-checkout-back onClick={onCheckoutBack} className="gb-co-continue">
             Seguir comprando
           </Link>
         </div>

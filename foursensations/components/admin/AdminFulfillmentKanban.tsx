@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   fetchAdminFulfillmentOrders,
   patchAdminOrderFulfillmentStage,
+  retryFulfillmentEmails,
 } from "@/lib/api/admin-fulfillment";
 import {
   FULFILLMENT_STAGES,
@@ -158,20 +159,22 @@ export function AdminFulfillmentKanban({
             id: res.id,
             fulfillmentStage: res.fulfillmentStage as FulfillmentStageId,
             fulfillmentStageAt: res.fulfillmentStageAt,
+            emailStatus: res.emailStatus,
           };
         }),
       );
       applyStageUpdates(results);
+      const failedEmails = results.filter((result) => result.emailStatus === "failed").length;
       setCheckedIds((prev) => {
         const next = new Set(prev);
         for (const id of toMove) next.delete(id);
         return next;
       });
       showToast(
-        toMove.length === 1
+        failedEmails > 0 ? `${toMove.length} pedido(s) actualizado(s). ${failedEmails} correo(s) pendiente(s); usa Reintentar avisos.` : toMove.length === 1
           ? `Pedido movido a fase ${stage}`
           : `${toMove.length} pedidos movidos a fase ${stage}`,
-        "success",
+        failedEmails > 0 ? "warning" : "success",
         "💌",
       );
     } catch (e) {
@@ -211,6 +214,14 @@ export function AdminFulfillmentKanban({
           </p>
         </div>
         <div className="admin-kanban__actions">
+          <button type="button" className="btn btn-outline btn-sm" disabled={loading || savingIds.size > 0} onClick={async () => {
+            setLoading(true);
+            try {
+              const result = await retryFulfillmentEmails();
+              showToast(result.failed ? `${result.sent} aviso(s) enviado(s), ${result.failed} pendiente(s).` : `${result.sent} aviso(s) enviado(s). Puedes repetir para procesar más pendientes.`, result.failed ? "warning" : "success", "💌");
+            } catch (error) { showToast(error instanceof Error ? error.message : "No se pudieron reintentar los avisos", "danger", "⚠️"); }
+            finally { setLoading(false); }
+          }}>Reintentar avisos</button>
           {mode === "day" ? (
             <label className="admin-kanban__day">
               Día

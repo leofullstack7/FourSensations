@@ -23,7 +23,7 @@ export async function fetchAdminFulfillmentOrders(): Promise<AdminFulfillmentOrd
 export async function patchAdminOrderFulfillmentStage(
   orderId: string,
   stage: number,
-): Promise<{ id: string; fulfillmentStage: number; fulfillmentStageAt: string }> {
+): Promise<{ id: string; fulfillmentStage: number; fulfillmentStageAt: string; emailStatus?: string }> {
   const res = await adminFetch(`/api/admin/orders/${encodeURIComponent(orderId)}/fulfillment`, {
     method: "PATCH",
     credentials: "include",
@@ -35,11 +35,20 @@ export async function patchAdminOrderFulfillmentStage(
     id?: string;
     fulfillmentStage?: number;
     fulfillmentStageAt?: string;
+    emailStatus?: string;
   };
   if (!res.ok) throw new Error(data.error || "No se pudo mover el pedido");
   return {
     id: data.id || orderId,
     fulfillmentStage: clampFulfillmentStage(data.fulfillmentStage),
     fulfillmentStageAt: data.fulfillmentStageAt || new Date().toISOString(),
+    emailStatus: data.emailStatus,
   };
+}
+
+export async function retryFulfillmentEmails(): Promise<{ sent: number; failed: number }> {
+  const res = await adminFetch("/api/admin/orders/fulfillment-emails/retry", { method: "POST", credentials: "include" });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "No se pudieron reintentar los avisos");
+  return data;
 }
