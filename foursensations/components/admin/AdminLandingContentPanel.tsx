@@ -7,10 +7,12 @@ import { uploadAdminImage, type AdminUploadResult } from "@/lib/api/admin-upload
 import { CATEGORY_SHOWCASE_ITEMS } from "@/lib/category-showcase";
 import {
   HOME_CONTENT_IMAGE_SPECS,
+  HOME_HERO_SLIDE_COUNT,
   HOME_PROMO_WIDGET_KEYS,
   HOME_PROMO_WIDGET_LABELS,
   normalizeHomeContent,
   type HomeContentSettings,
+  type HomeHeroBannerSlide,
   type HomePromoWidgetKey,
 } from "@/lib/home-content";
 import {
@@ -19,6 +21,7 @@ import {
   type LandingCollageSlug,
   type LandingCollages,
 } from "@/lib/site-settings";
+import { getDefaultHeroBannerSlides } from "@/components/store/StoreHomeHero";
 
 const COLLAGE_LABELS: Record<LandingCollageSlug, string> = {
   "cuidado-capilar": "Cuidado capilar",
@@ -30,7 +33,7 @@ const COLLAGE_LABELS: Record<LandingCollageSlug, string> = {
 
 const SHOTS = ["fs-account-collage__shot--a", "fs-account-collage__shot--b", "fs-account-collage__shot--c"] as const;
 
-type TabId = "guide" | "showcase" | "widgets" | "collages";
+type TabId = "guide" | "hero" | "showcase" | "widgets" | "collages";
 
 type Props = {
   active: boolean;
@@ -312,8 +315,60 @@ export function AdminLandingContentPanel({ active, showToast }: Props) {
     );
   };
 
+  const defaultHeroSlides = getDefaultHeroBannerSlides();
+
+  const heroSlidesForUi = (homeContent?.heroBanners ?? []).map((slide, i) => {
+    const fallback = defaultHeroSlides[i]!;
+    return {
+      desktop: slide.desktop || fallback.desktop,
+      mobile: slide.mobile || fallback.mobile,
+      alt: slide.alt || fallback.alt,
+      href: slide.href || fallback.href,
+      hasDesktopOverride: Boolean(slide.desktop),
+      hasMobileOverride: Boolean(slide.mobile),
+    };
+  });
+
+  const patchHeroSlide = async (
+    index: number,
+    patch: Partial<HomeHeroBannerSlide>,
+    busy: string,
+    uploadMeta?: AdminUploadResult,
+  ) => {
+    if (!homeContent) return;
+    const nextBanners = homeContent.heroBanners.map((slide, i) =>
+      i === index ? { ...slide, ...patch } : slide,
+    );
+    await saveHomeContent({ ...homeContent, heroBanners: nextBanners }, busy, uploadMeta);
+  };
+
+  const uploadHeroSlot = async (index: number, kind: "desktop" | "mobile", file: File) => {
+    if (!homeContent) return;
+    const busy = `hero:${index}:${kind}`;
+    setBusyKey(busy);
+    try {
+      const uploaded = await uploadAdminImage(file, {
+        maxEdge: kind === "desktop" ? 2560 : 1440,
+      });
+      await patchHeroSlide(index, { [kind]: uploaded.url }, busy, uploaded);
+    } catch (e) {
+      setBusyKey(null);
+      showToast(e instanceof Error ? e.message : "No se pudo subir", "danger");
+    }
+  };
+
+  const applyHeroSlotUrl = async (index: number, kind: "desktop" | "mobile", url: string) => {
+    await patchHeroSlide(index, { [kind]: url }, `hero:${index}:${kind}`);
+  };
+
+  const resetHeroSlide = async (index: number) => {
+    if (!homeContent) return;
+    await patchHeroSlide(index, { desktop: "", mobile: "" }, `hero:${index}:reset`);
+  };
+
   const tabs: { id: TabId; label: string }[] = [
     { id: "guide", label: "Tamaños recomendados" },
+    { id: "hero", label: "Hero banner" },
     { id: "showcase", label: "Subcategorías Home" },
     { id: "widgets", label: "Widgets Home" },
     { id: "collages", label: "Collages de categoría" },
@@ -351,6 +406,88 @@ export function AdminLandingContentPanel({ active, showToast }: Props) {
             <SpecCard key={spec.id} title={spec.title} size={spec.size} ratio={spec.ratio} hint={spec.hint} />
           ))}
         </div>
+      ) : null}
+
+      {tab === "hero" ? (
+        <>
+          <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 0, lineHeight: 1.5 }}>
+            Carrusel principal del home ({HOME_HERO_SLIDE_COUNT} diapositivas). Cada slide necesita una imagen de{" "}
+            <strong>escritorio (2560 × 865 px)</strong> y una de <strong>móvil (1440 × 1800 px)</strong>. Puedes
+            subir desde tu dispositivo o elegirla del banco de imágenes de la tienda. Si no cambias una foto, se
+            mantiene la actual.
+          </p>
+          {!homeContent ? (
+            <p>Cargando…</p>
+          ) : (
+            <div style={{ display: "grid", gap: 18 }}>
+              {heroSlidesForUi.map((slide, index) => (
+                <div
+                  key={`hero-slide-${index}`}
+                  style={{
+                    border: "1px solid rgba(200,168,162,0.35)",
+                    borderRadius: 16,
+                    padding: 14,
+                    background: "linear-gradient(180deg, #fff 0%, #faf7f4 100%)",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      gap: 12,
+                      alignItems: "center",
+                      marginBottom: 12,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <div>
+                      <strong style={{ fontSize: 14 }}>Diapositiva {index + 1}</strong>
+                      <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
+                        {slide.hasDesktopOverride || slide.hasMobileOverride
+                          ? "Personalizada (admin)"
+                          : "Imagen por defecto de la tienda"}
+                      </div>
+                    </div>
+                    {(slide.hasDesktopOverride || slide.hasMobileOverride) && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={busyKey != null}
+                        onClick={() => void resetHeroSlide(index)}
+                      >
+                        {busyKey === `hero:${index}:reset` ? "Restaurando…" : "Restaurar originales"}
+                      </button>
+                    )}
+                  </div>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+                      gap: 12,
+                    }}
+                  >
+                    <ImageSlot
+                      label={`Escritorio · 2560 × 865 px`}
+                      url={slide.desktop}
+                      busy={busyKey === `hero:${index}:desktop`}
+                      onPick={(file) => void uploadHeroSlot(index, "desktop", file)}
+                      onPickUrl={(url) => void applyHeroSlotUrl(index, "desktop", url)}
+                      aspect="2560 / 865"
+                    />
+                    <ImageSlot
+                      label={`Móvil · 1440 × 1800 px`}
+                      url={slide.mobile}
+                      busy={busyKey === `hero:${index}:mobile`}
+                      onPick={(file) => void uploadHeroSlot(index, "mobile", file)}
+                      onPickUrl={(url) => void applyHeroSlotUrl(index, "mobile", url)}
+                      aspect="4 / 5"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
       ) : null}
 
       {tab === "showcase" ? (

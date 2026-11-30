@@ -1,6 +1,7 @@
 import type { ProductFichaCopy } from "@/lib/product-ficha";
 import {
   normalizeHomeContent,
+  normalizeHomeHeroBanners,
   normalizeHomePromoWidgets,
   normalizeHomeShowcaseImages,
   type HomeContentSettings,
@@ -55,13 +56,16 @@ export type SiteSettingsData = {
 
 export {
   HOME_CONTENT_IMAGE_SPECS,
+  HOME_HERO_SLIDE_COUNT,
   HOME_PROMO_WIDGET_KEYS,
   HOME_PROMO_WIDGET_LABELS,
   normalizeHomeContent,
+  normalizeHomeHeroBanners,
   normalizeHomePromoWidgets,
   normalizeHomeShowcaseImages,
   resolveShowcaseItems,
   type HomeContentSettings,
+  type HomeHeroBannerSlide,
   type HomePromoWidgetKey,
   type HomePromoWidgets,
   type HomeShowcaseImageMap,
@@ -117,5 +121,6 @@ export function homeContentFromSettings(data: SiteSettingsData | null | undefine
   return {
     showcaseImages: normalizeHomeShowcaseImages(data?.homeShowcaseImages),
     promoWidgets: normalizeHomePromoWidgets(data?.homePromoWidgets),
+    heroBanners: normalizeHomeHeroBanners(undefined),
   };
 }

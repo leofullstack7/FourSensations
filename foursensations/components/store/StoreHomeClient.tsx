@@ -129,7 +129,7 @@ export function StoreHomeClient({
 
   return (
     <>
-      <StoreHomeHero />
+      <StoreHomeHero overrides={homeContent?.heroBanners} />
 
       <div className="marquee-strip">
         <div className="marquee-track" id="marquee-track">

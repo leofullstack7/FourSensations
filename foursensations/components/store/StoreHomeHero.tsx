@@ -11,8 +11,14 @@ import heroMobile1 from "@/assets/foursensations/banners/movil1.webp";
 import heroMobile2 from "@/assets/foursensations/banners/movil2.webp";
 import heroMobile3 from "@/assets/foursensations/banners/movil3.webp";
 import heroMobile4 from "@/assets/foursensations/banners/movil4.webp";
+import {
+  HOME_HERO_DESKTOP_SIZE,
+  HOME_HERO_MOBILE_SIZE,
+  HOME_HERO_SLIDE_COUNT,
+  type HomeHeroBannerSlide,
+} from "@/lib/home-content";
 
-export const HERO_SLIDES: readonly {
+const DEFAULT_HERO_SLIDES: readonly {
   desktop: StaticImageData;
   mobile: StaticImageData;
   alt: string;
@@ -44,15 +50,58 @@ export const HERO_SLIDES: readonly {
   },
 ];
 
+export type ResolvedHeroSlide = {
+  desktopSrc: string;
+  mobileSrc: string;
+  desktopWidth: number;
+  desktopHeight: number;
+  mobileWidth: number;
+  mobileHeight: number;
+  alt: string;
+  href: string;
+};
+
+/** Defaults embebidos (para admin: previsualizar lo que hay si aún no hay override). */
+export function getDefaultHeroBannerSlides(): HomeHeroBannerSlide[] {
+  return DEFAULT_HERO_SLIDES.slice(0, HOME_HERO_SLIDE_COUNT).map((s) => ({
+    desktop: s.desktop.src,
+    mobile: s.mobile.src,
+    alt: s.alt,
+    href: s.href,
+  }));
+}
+
+export function resolveHeroSlides(overrides?: HomeHeroBannerSlide[] | null): ResolvedHeroSlide[] {
+  return DEFAULT_HERO_SLIDES.slice(0, HOME_HERO_SLIDE_COUNT).map((def, i) => {
+    const o = overrides?.[i];
+    const desktopOverride = o?.desktop?.trim() || "";
+    const mobileOverride = o?.mobile?.trim() || "";
+    return {
+      desktopSrc: desktopOverride || def.desktop.src,
+      mobileSrc: mobileOverride || def.mobile.src,
+      desktopWidth: desktopOverride ? HOME_HERO_DESKTOP_SIZE.width : def.desktop.width,
+      desktopHeight: desktopOverride ? HOME_HERO_DESKTOP_SIZE.height : def.desktop.height,
+      mobileWidth: mobileOverride ? HOME_HERO_MOBILE_SIZE.width : def.mobile.width,
+      mobileHeight: mobileOverride ? HOME_HERO_MOBILE_SIZE.height : def.mobile.height,
+      alt: o?.alt?.trim() || def.alt,
+      href: o?.href?.trim() || def.href,
+    };
+  });
+}
+
 /** Precarga LCP del primer slide (desktop + móvil con media). */
-export function StoreHomeHeroPreload() {
-  const first = HERO_SLIDES[0]!;
+export function StoreHomeHeroPreload({
+  overrides,
+}: {
+  overrides?: HomeHeroBannerSlide[] | null;
+} = {}) {
+  const first = resolveHeroSlides(overrides)[0]!;
   return (
     <>
       <link
         rel="preload"
         as="image"
-        href={first.desktop.src}
+        href={first.desktopSrc}
         type="image/webp"
         media="(min-width: 769px)"
         {...{ fetchPriority: "high" }}
@@ -60,7 +109,7 @@ export function StoreHomeHeroPreload() {
       <link
         rel="preload"
         as="image"
-        href={first.mobile.src}
+        href={first.mobileSrc}
         type="image/webp"
         media="(max-width: 768px)"
         {...{ fetchPriority: "high" }}
@@ -69,62 +118,64 @@ export function StoreHomeHeroPreload() {
   );
 }
 
-export function StoreHomeHero() {
+export function StoreHomeHero({
+  overrides,
+}: {
+  overrides?: HomeHeroBannerSlide[] | null;
+} = {}) {
+  const slides = useMemo(() => resolveHeroSlides(overrides), [overrides]);
   const [heroBannerIndex, setHeroBannerIndex] = useState(0);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setHeroBannerIndex((prev) => (prev + 1) % HERO_SLIDES.length);
+      setHeroBannerIndex((prev) => (prev + 1) % slides.length);
     }, 7000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [slides.length]);
 
-  // Activo + siguiente (precarga del carrusel sin Sharp).
   const heroMountIndexes = useMemo(() => {
-    const next = (heroBannerIndex + 1) % HERO_SLIDES.length;
+    const next = (heroBannerIndex + 1) % slides.length;
     return next === heroBannerIndex ? [heroBannerIndex] : [heroBannerIndex, next];
-  }, [heroBannerIndex]);
+  }, [heroBannerIndex, slides.length]);
 
-  // Precarga el siguiente slide en cuanto cambia el activo.
   useEffect(() => {
-    const next = HERO_SLIDES[(heroBannerIndex + 1) % HERO_SLIDES.length]!;
+    const next = slides[(heroBannerIndex + 1) % slides.length]!;
     const warm = (src: string) => {
       const img = new window.Image();
       img.decoding = "async";
       img.src = src;
     };
-    warm(next.desktop.src);
-    warm(next.mobile.src);
-  }, [heroBannerIndex]);
+    warm(next.desktopSrc);
+    warm(next.mobileSrc);
+  }, [heroBannerIndex, slides]);
 
   return (
     <section className="hero-section" aria-label="Destacados Four Sensations">
       <div className="banner-placeholder-wrapper" id="hero-banner">
         {heroMountIndexes.map((index) => {
-          const slide = HERO_SLIDES[index]!;
+          const slide = slides[index]!;
           const isActive = heroBannerIndex === index;
           const isLcp = index === 0 && heroBannerIndex === 0;
           return (
             <div
-              key={slide.desktop.src}
+              key={`${slide.desktopSrc}-${index}`}
               className={`hero-banner-layer${isActive ? " active" : ""}`}
             >
-              {/* picture: el browser elige móvil/desktop sin esperar JS ni /_next/image. */}
               <picture>
                 <source
                   media="(max-width: 768px)"
-                  srcSet={`${slide.mobile.src} ${slide.mobile.width}w`}
+                  srcSet={`${slide.mobileSrc} ${slide.mobileWidth}w`}
                   sizes="100vw"
                   type="image/webp"
                 />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={slide.desktop.src}
-                  srcSet={`${slide.desktop.src} ${slide.desktop.width}w`}
+                  src={slide.desktopSrc}
+                  srcSet={`${slide.desktopSrc} ${slide.desktopWidth}w`}
                   alt=""
                   className="hero-banner-kenburns"
-                  width={slide.desktop.width}
-                  height={slide.desktop.height}
+                  width={slide.desktopWidth}
+                  height={slide.desktopHeight}
                   decoding="async"
                   loading={isLcp ? "eager" : "lazy"}
                   fetchPriority={isLcp ? "high" : "low"}

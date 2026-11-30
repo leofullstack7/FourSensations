@@ -21,7 +21,7 @@ export default async function StoreHomePage() {
 
   return (
     <>
-      <StoreHomeHeroPreload />
+      <StoreHomeHeroPreload overrides={homeContent?.heroBanners} />
       <StoreHomeClient initialProducts={products} initialCombos={combos} homeContent={homeContent} />
     </>
   );

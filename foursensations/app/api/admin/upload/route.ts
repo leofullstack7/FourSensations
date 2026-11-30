@@ -69,8 +69,20 @@ export async function POST(req: NextRequest) {
     let width = 0;
     let height = 0;
 
+    const maxEdgeRaw = form.get("maxEdge");
+    const maxEdgeParsed =
+      typeof maxEdgeRaw === "string" && maxEdgeRaw.trim()
+        ? Number(maxEdgeRaw)
+        : typeof maxEdgeRaw === "number"
+          ? maxEdgeRaw
+          : NaN;
+    const maxEdge =
+      Number.isFinite(maxEdgeParsed) && maxEdgeParsed >= 800
+        ? Math.min(Math.floor(maxEdgeParsed), 2560)
+        : undefined;
+
     try {
-      const result = await optimizeImageToWebp(raw);
+      const result = await optimizeImageToWebp(raw, maxEdge ? { maxEdge } : undefined);
       buffer = result.buffer;
       outType = result.contentType;
       beforeBytes = result.beforeBytes;

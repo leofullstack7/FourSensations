@@ -21,9 +21,15 @@ export type AdminUploadResult = {
 };
 
 /** Sube un archivo a Bunny/storage vía API admin; el servidor lo optimiza a WebP. */
-export async function uploadAdminImage(file: File): Promise<AdminUploadResult> {
+export async function uploadAdminImage(
+  file: File,
+  opts?: { maxEdge?: number },
+): Promise<AdminUploadResult> {
   const fd = new FormData();
   fd.append("file", file);
+  if (opts?.maxEdge && opts.maxEdge >= 800) {
+    fd.append("maxEdge", String(Math.min(Math.floor(opts.maxEdge), 2560)));
+  }
   const res = await adminFetch("/api/admin/upload", {
     method: "POST",
     body: fd,

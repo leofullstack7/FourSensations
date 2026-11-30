@@ -19,12 +19,41 @@ export type HomePromoWidgets = Partial<Record<HomePromoWidgetKey, string>>;
 
 export type HomeShowcaseImageMap = Record<string, string>;
 
+/** Un slide del carrusel hero (escritorio + móvil). */
+export type HomeHeroBannerSlide = {
+  desktop: string;
+  mobile: string;
+  alt?: string;
+  href?: string;
+};
+
 export type HomeContentSettings = {
   showcaseImages: HomeShowcaseImageMap;
   promoWidgets: HomePromoWidgets;
+  /** Hasta 4 slides del banner principal del home. Vacío = imagen por defecto del código. */
+  heroBanners: HomeHeroBannerSlide[];
 };
 
+export const HOME_HERO_SLIDE_COUNT = 4;
+
+export const HOME_HERO_DESKTOP_SIZE = { width: 2560, height: 865 } as const;
+export const HOME_HERO_MOBILE_SIZE = { width: 1440, height: 1800 } as const;
+
 export const HOME_CONTENT_IMAGE_SPECS = [
+  {
+    id: "hero-desktop",
+    title: "Hero banner · Escritorio",
+    size: "2560 × 865 px",
+    ratio: "horizontal ~3:1",
+    hint: "Banner principal del home en PC. Usa el espacio completo del carrusel; evita texto crítico en los bordes.",
+  },
+  {
+    id: "hero-mobile",
+    title: "Hero banner · Móvil",
+    size: "1440 × 1800 px",
+    ratio: "vertical 4:5",
+    hint: "Misma diapositiva en celular. Centra el sujeto: en móvil se recorta distinto al escritorio.",
+  },
   {
     id: "showcase",
     title: "Subcategorías Home",
@@ -84,11 +113,36 @@ export function normalizeHomePromoWidgets(raw: unknown): HomePromoWidgets {
   return out;
 }
 
+export function normalizeHomeHeroBanners(raw: unknown): HomeHeroBannerSlide[] {
+  const arr = Array.isArray(raw) ? raw : [];
+  const out: HomeHeroBannerSlide[] = [];
+  for (let i = 0; i < HOME_HERO_SLIDE_COUNT; i++) {
+    const item = arr[i];
+    if (item && typeof item === "object" && !Array.isArray(item)) {
+      const o = item as Record<string, unknown>;
+      const desktop = typeof o.desktop === "string" ? o.desktop.trim() : "";
+      const mobile = typeof o.mobile === "string" ? o.mobile.trim() : "";
+      const alt = typeof o.alt === "string" ? o.alt.trim() : "";
+      const href = typeof o.href === "string" ? o.href.trim() : "";
+      out.push({
+        desktop,
+        mobile,
+        ...(alt ? { alt } : {}),
+        ...(href ? { href } : {}),
+      });
+    } else {
+      out.push({ desktop: "", mobile: "" });
+    }
+  }
+  return out;
+}
+
 export function normalizeHomeContent(raw: unknown): HomeContentSettings {
   const source = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   return {
     showcaseImages: normalizeHomeShowcaseImages(source.showcaseImages ?? source),
     promoWidgets: normalizeHomePromoWidgets(source.promoWidgets ?? source),
+    heroBanners: normalizeHomeHeroBanners(source.heroBanners),
   };
 }
 
