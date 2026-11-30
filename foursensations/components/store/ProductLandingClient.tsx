@@ -19,7 +19,10 @@ import { getCategoryLabel } from "@/lib/category-labels";
 import { getCatalogProductCopy } from "@/lib/catalog-product-copy";
 import { getProductDisplayName } from "@/lib/product-display-names";
 import type { ProductFichaCopy } from "@/lib/product-ficha";
-import { ProductColorSwatchField } from "@/components/store/ProductColorSwatchField";
+import { ProductVariantMatrixPicker } from "@/components/store/ProductVariantMatrixPicker";
+import { matrixNeedsSelection, matrixSelectionComplete } from "@/lib/store/variant-matrix";
+import { normalizeColorHex } from "@/lib/product-color";
+import { normalizeSizeCode } from "@/lib/product-size";
 
 /** Galería de ficha = principal + extras del editor de esa variante (sin dump del SKU). */
 function galleryPool(product: StoreProduct): string[] {
@@ -79,18 +82,20 @@ export function ProductLandingClient({
   ficha?: ProductFichaCopy | null;
 }) {
   const { addToCart, toggleFavorite, favorites, showToast } = useStorefrontUi();
-  const needsColorChoice = variants.length > 1;
+  const needsVariantChoice = matrixNeedsSelection(variants.length > 0 ? variants : [product]);
   const [chosenVariant, setChosenVariant] = useState<StoreProduct | null>(null);
-  const [pulseColors, setPulseColors] = useState(needsColorChoice);
+  const [selectionComplete, setSelectionComplete] = useState(false);
+  const [pulseColors, setPulseColors] = useState(needsVariantChoice);
   const [activeSrc, setActiveSrc] = useState<string | null>(null);
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const activeProduct = chosenVariant ?? product;
 
   useEffect(() => {
     setChosenVariant(null);
-    setPulseColors(variants.length > 1);
+    setSelectionComplete(false);
+    setPulseColors(needsVariantChoice);
     setActiveSrc(null);
-  }, [product.id, variants.length]);
+  }, [product.id, variants.length, needsVariantChoice]);
 
   const theme = productHeroThemeFromSlug(activeProduct.slug || activeProduct.id);
   const copy = getCatalogProductCopy(activeProduct.name);
@@ -175,21 +180,23 @@ export function ProductLandingClient({
               <div className="product-buy__price">
                 <StoreProductPrice product={activeProduct} currentStyle={{ fontSize: 30 }} />
               </div>
-              {needsColorChoice ? (
+              {needsVariantChoice ? (
                 <div className={`product-buy__colors${pulseColors ? " product-buy__colors--pulse" : ""}`}>
-                  <p className="product-buy__colors-label">Elige el color</p>
-                  {!chosenVariant ? (
-                    <p className="product-buy__colors-hint">Selecciona un color para poder añadir al carrito</p>
-                  ) : null}
-                  <ProductColorSwatchField
-                    items={variants}
-                    selectedId={chosenVariant?.id ?? null}
-                    onSelect={(id) => {
-                      const next = variants.find((item) => item.id === id);
-                      if (!next) return;
+                  <ProductVariantMatrixPicker
+                    variants={variants.length > 0 ? variants : [product]}
+                    selectedId={selectionComplete ? chosenVariant?.id ?? null : null}
+                    pulse={pulseColors || !selectionComplete}
+                    onSelect={(next) => {
                       setChosenVariant(next);
-                      setPulseColors(false);
                       setActiveSrc(null);
+                      const pool = variants.length > 0 ? variants : [product];
+                      const complete = matrixSelectionComplete(
+                        pool,
+                        normalizeColorHex(next.colorHex),
+                        normalizeSizeCode(next.sizeCode),
+                      );
+                      setSelectionComplete(complete);
+                      if (complete) setPulseColors(false);
                     }}
                   />
                 </div>
@@ -199,9 +206,13 @@ export function ProductLandingClient({
                   type="button"
                   className="btn btn-primary"
                   onClick={() => {
-                    if (needsColorChoice && !chosenVariant) {
+                    if (needsVariantChoice && !selectionComplete) {
                       setPulseColors(true);
-                      showToast("Selecciona el color que deseas antes de agregar al carrito", "info", "🎨");
+                      showToast(
+                        "Selecciona color y/o tamaño antes de agregar al carrito",
+                        "info",
+                        "🎨",
+                      );
                       return;
                     }
                     const toAdd = chosenVariant ?? product;

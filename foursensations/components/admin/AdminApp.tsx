@@ -3469,7 +3469,8 @@ function AdminAddProductForm({
           </div>
         )}
         <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--text-muted)" }}>
-          Elige Color o Tamaño (S/M/L). Las de tamaño heredan las fotos del producto principal.
+          Puedes mezclar colores y tamaños: se crea la matriz (cada color × cada tamaño). Luego, en el modal de
+          variantes, también puedes añadir tamaños a un color o colores a un tamaño.
         </p>
         {variantDrafts.map((v, idx) => (
           <div
@@ -3662,20 +3663,62 @@ function AdminAddProductForm({
                   imageUrl: mainImageUrl,
                   extraImageUrls: galleryUrls.length ? galleryUrls : undefined,
                   active: true,
-                  isNew: false,
+                  isNew: true,
                   ...(groupCode
                     ? { variantGroupCode: groupCode, variantGroupOrder: 0 }
                     : {}),
                 });
-                for (let i = 0; i < variantDrafts.length; i++) {
-                  const v = variantDrafts[i]!;
-                  const isSize = v.kind === "size";
-                  const sizeLabel = (v.sizeCode || "M").toUpperCase();
-                  const colorLabel = v.colorName.trim() || `Color ${i + 1}`;
-                  const label = isSize ? sizeLabel : colorLabel;
+                const colorDrafts = variantDrafts.filter((v) => v.kind === "color");
+                const sizeDrafts = variantDrafts.filter((v) => v.kind === "size");
+                type SkuDraft = {
+                  colorHex: string | null;
+                  colorName: string | null;
+                  sizeCode: string | null;
+                  name: string;
+                  price: string;
+                  stock: string;
+                };
+                let skuDrafts: SkuDraft[] = [];
+                if (colorDrafts.length > 0 && sizeDrafts.length > 0) {
+                  // Matriz color × tamaño
+                  for (const c of colorDrafts) {
+                    const colorLabel = c.colorName.trim() || "Color";
+                    for (const s of sizeDrafts) {
+                      const sizeLabel = (s.sizeCode || "M").toUpperCase();
+                      skuDrafts.push({
+                        colorHex: c.colorHex,
+                        colorName: colorLabel,
+                        sizeCode: sizeLabel,
+                        name:
+                          c.name.trim() ||
+                          s.name.trim() ||
+                          `${name.trim()} — ${colorLabel} · ${sizeLabel}`,
+                        price: s.price || c.price,
+                        stock: s.stock || c.stock,
+                      });
+                    }
+                  }
+                } else {
+                  skuDrafts = variantDrafts.map((v, i) => {
+                    const isSize = v.kind === "size";
+                    const sizeLabel = (v.sizeCode || "M").toUpperCase();
+                    const colorLabel = v.colorName.trim() || `Color ${i + 1}`;
+                    return {
+                      colorHex: isSize ? null : v.colorHex,
+                      colorName: isSize ? null : colorLabel,
+                      sizeCode: isSize ? sizeLabel : null,
+                      name: v.name.trim() || `${name.trim()} — ${isSize ? sizeLabel : colorLabel}`,
+                      price: v.price,
+                      stock: v.stock,
+                    };
+                  });
+                }
+                for (let i = 0; i < skuDrafts.length; i++) {
+                  const v = skuDrafts[i]!;
+                  const labelParts = [v.colorName, v.sizeCode].filter(Boolean);
                   const vPrice = Math.round(Number(v.price)) || pr;
                   await onSubmit({
-                    name: (v.name.trim() || `${name.trim()} — ${label}`).slice(0, 160),
+                    name: (v.name.trim() || `${name.trim()} — ${labelParts.join(" · ")}`).slice(0, 160),
                     brand: brand || "Four Sensations",
                     category,
                     subcategory: subcategory.trim(),
@@ -3693,10 +3736,10 @@ function AdminAddProductForm({
                     imageUrl: mainImageUrl,
                     extraImageUrls: galleryUrls.length ? galleryUrls : undefined,
                     active: true,
-                    isNew: false,
-                    ...(isSize
-                      ? { sizeCode: sizeLabel, colorHex: null, colorName: null }
-                      : { colorHex: v.colorHex, colorName: colorLabel, sizeCode: null }),
+                    isNew: true,
+                    colorHex: v.colorHex,
+                    colorName: v.colorName,
+                    sizeCode: v.sizeCode,
                     variantGroupCode: groupCode,
                     variantGroupOrder: i + 1,
                   });

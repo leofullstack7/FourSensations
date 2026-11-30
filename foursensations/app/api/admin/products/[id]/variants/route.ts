@@ -5,11 +5,12 @@ import { requireAdminApi } from "@/lib/server/require-admin-api";
 import { noStoreJson } from "@/lib/server/no-store-json";
 import { ensureStoreSchemaExtras } from "@/lib/server/ensure-schema";
 import { prismaProductToAdmin } from "@/lib/mappers/admin-product";
-import { revalidateStorefrontProducts } from "@/lib/server/revalidate-storefront-products";
+import { revalidateStorefrontAfterBrandChange } from "@/lib/server/revalidate-storefront-products";
 import { canonicalVariantGroupCode } from "@/lib/bulk-import/variant-group-code";
 import { normalizeSizeCode } from "@/lib/product-size";
 import { normalizeColorHex, isValidColorHex } from "@/lib/product-color";
 import { slugify } from "@/lib/slugify";
+import { revalidatePath } from "next/cache";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -21,6 +22,8 @@ const bodySchema = z.object({
   colorHex: z.string().trim().max(7).optional(),
   colorName: z.string().trim().max(80).optional(),
   sizeCode: z.string().trim().max(4).optional(),
+  /** Variante base: hereda el eje opuesto (color→tamaños / tamaño→colores). */
+  baseVariantId: z.string().trim().min(1).max(64).optional(),
   name: z.string().trim().max(200).optional(),
   price: z.coerce.number().int().nonnegative().optional(),
   stock: z.coerce.number().int().min(0).optional(),
@@ -38,6 +41,10 @@ async function uniqueSlug(base: string): Promise<string> {
     n += 1;
   }
   return slug;
+}
+
+function variantPairKey(colorHex: string | null, sizeCode: string | null): string {
+  return `${colorHex ?? ""}|${sizeCode ?? ""}`;
 }
 
 export async function POST(req: NextRequest, ctx: Ctx) {
@@ -69,6 +76,33 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     });
     if (!primary) return noStoreJson({ error: "Producto no encontrado" }, { status: 404 });
 
+    let groupCode = canonicalVariantGroupCode(primary.variantGroupCode);
+    if (!groupCode) {
+      groupCode = `vg-${primary.id.replace(/-/g, "").slice(0, 16)}`;
+    }
+
+    const siblings = await prisma.product.findMany({
+      where: { variantGroupCode: groupCode },
+      select: {
+        id: true,
+        variantGroupOrder: true,
+        sizeCode: true,
+        colorHex: true,
+        colorName: true,
+      },
+    });
+
+    const baseId = data.baseVariantId?.trim() || primaryId;
+    const base =
+      siblings.find((s) => s.id === baseId) ??
+      ({
+        id: primary.id,
+        colorHex: primary.colorHex,
+        colorName: primary.colorName,
+        sizeCode: (primary as { sizeCode?: string | null }).sizeCode ?? null,
+        variantGroupOrder: primary.variantGroupOrder,
+      });
+
     let colorHex: string | null = null;
     let colorName: string | null = null;
     let sizeCode: string | null = null;
@@ -81,8 +115,12 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       }
       colorHex = normalizeColorHex(hexRaw);
       colorName = data.colorName?.trim() || null;
-      label = colorName || `Color`;
-      sizeCode = null;
+      label = colorName || "Color";
+      // Subvariante de color bajo un tamaño: hereda el tamaño de la base
+      const inheritedSize =
+        normalizeSizeCode(data.sizeCode) ||
+        normalizeSizeCode((base as { sizeCode?: string | null }).sizeCode);
+      sizeCode = inheritedSize;
     } else {
       const size = normalizeSizeCode(data.sizeCode);
       if (!size) {
@@ -90,39 +128,42 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       }
       sizeCode = size;
       label = size;
-      colorHex = null;
-      colorName = null;
+      // Subvariante de tamaño bajo un color: hereda el color de la base
+      const inheritedHex =
+        normalizeColorHex(data.colorHex) ||
+        normalizeColorHex((base as { colorHex?: string | null }).colorHex);
+      colorHex = inheritedHex;
+      colorName =
+        data.colorName?.trim() ||
+        (inheritedHex
+          ? ((base as { colorName?: string | null }).colorName?.trim() || null)
+          : null);
     }
 
-    const inheritImages = data.inheritImages !== false;
-    let groupCode = canonicalVariantGroupCode(primary.variantGroupCode);
-    if (!groupCode) {
-      groupCode = `vg-${primary.id.replace(/-/g, "").slice(0, 16)}`;
-    }
-
-    const siblings = await prisma.product.findMany({
-      where: { variantGroupCode: groupCode },
-      select: { id: true, variantGroupOrder: true, sizeCode: true },
+    const pair = variantPairKey(colorHex, sizeCode);
+    const clash = siblings.find((s) => {
+      const sHex = normalizeColorHex(s.colorHex);
+      const sSize = normalizeSizeCode((s as { sizeCode?: string | null }).sizeCode);
+      return variantPairKey(sHex, sSize) === pair;
     });
-
-    if (data.kind === "size") {
-      const clash = siblings.find(
-        (s) => normalizeSizeCode((s as { sizeCode?: string | null }).sizeCode) === sizeCode,
+    if (clash) {
+      const parts = [colorName || colorHex, sizeCode].filter(Boolean).join(" · ");
+      return noStoreJson(
+        { error: `Ya existe la variante ${parts || "con esa combinación"}` },
+        { status: 409 },
       );
-      if (clash) {
-        return noStoreJson({ error: `Ya existe la variante de tamaño ${sizeCode}` }, { status: 409 });
-      }
     }
 
     const maxOrder = siblings.reduce((m, s) => Math.max(m, s.variantGroupOrder ?? 0), -1);
     const nextOrder = Math.max(0, maxOrder + 1);
+    const baseName = primary.name.replace(/\s+[—–-]\s+.*$/, "").trim() || primary.name;
+    const labelParts = [colorName || (colorHex ? "Color" : null), sizeCode].filter(Boolean);
     const variantName =
       data.name?.trim() ||
-      (data.kind === "size"
-        ? `${primary.name} — ${label}`
-        : `${primary.name} — ${label}`).slice(0, 160);
+      `${baseName} — ${labelParts.join(" · ") || label}`.slice(0, 160);
 
     const slug = await uniqueSlug(variantName);
+    const inheritImages = data.inheritImages !== false;
     const galleryUrls = inheritImages
       ? (primary.images ?? []).map((im) => im.url).filter(Boolean)
       : [];
@@ -192,7 +233,13 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       return row;
     });
 
-    revalidateStorefrontProducts();
+    revalidateStorefrontAfterBrandChange({
+      categorySlugs: [primary.category, primary.category2].filter(Boolean) as string[],
+    });
+    revalidatePath(`/categoria/${primary.category}`);
+    if (primary.category2) revalidatePath(`/categoria/${primary.category2}`);
+    revalidatePath(`/producto/${created.slug}`);
+
     return noStoreJson(
       {
         product: prismaProductToAdmin({

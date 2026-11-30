@@ -76,6 +76,8 @@ export async function createAdminProductVariant(
     colorHex?: string;
     colorName?: string;
     sizeCode?: string;
+    /** Hereda el eje opuesto de esta variante (matriz color×tamaño). */
+    baseVariantId?: string;
     name?: string;
     price?: number;
     stock?: number;

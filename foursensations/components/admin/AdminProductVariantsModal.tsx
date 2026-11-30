@@ -394,6 +394,37 @@ export function AdminProductVariantsModal({
     );
   };
 
+  /** Añadir tamaño bajo un color, o color bajo un tamaño (matriz). */
+  const startSubvariant = (parent: AdminProduct, kind: AddVariantKind) => {
+    if (!anchorProduct) return;
+    setAddError(null);
+    const parentHex = normalizeColorHex(parent.colorHex);
+    const parentSize = normalizeSizeCode(parent.sizeCode);
+    if (kind === "size") {
+      setAddDraft(
+        emptyAddVariantDraft("size", {
+          price: String(parent.price ?? anchorProduct.price ?? 0),
+          stock: "0",
+          colorHex: parentHex ?? "#e8a0b4",
+          colorName: parent.colorName?.trim() || "",
+          baseVariantId: parent.id,
+          lockColor: Boolean(parentHex),
+          sizeCode: "",
+        }),
+      );
+      return;
+    }
+    setAddDraft(
+      emptyAddVariantDraft("color", {
+        price: String(parent.price ?? anchorProduct.price ?? 0),
+        stock: "0",
+        sizeCode: parentSize || "",
+        baseVariantId: parent.id,
+        lockSize: Boolean(parentSize),
+      }),
+    );
+  };
+
   const submitAdd = async (andAnother: boolean) => {
     if (!anchorProduct || !addDraft) return;
     if (addDraft.kind === "color") {
@@ -412,9 +443,10 @@ export function AdminProductVariantsModal({
     try {
       const created = await createAdminProductVariant(anchorProduct.id, {
         kind: addDraft.kind,
-        colorHex: addDraft.kind === "color" ? addDraft.colorHex : undefined,
-        colorName: addDraft.kind === "color" ? addDraft.colorName.trim() || undefined : undefined,
-        sizeCode: addDraft.kind === "size" ? addDraft.sizeCode || undefined : undefined,
+        colorHex: addDraft.colorHex || undefined,
+        colorName: addDraft.colorName.trim() || undefined,
+        sizeCode: addDraft.sizeCode || undefined,
+        baseVariantId: addDraft.baseVariantId,
         name: addDraft.name.trim() || undefined,
         price: price ?? undefined,
         stock: stock ?? 0,
@@ -426,6 +458,12 @@ export function AdminProductVariantsModal({
           emptyAddVariantDraft(addDraft.kind, {
             price: String(anchorProduct.price ?? 0),
             stock: "0",
+            colorHex: addDraft.lockColor ? addDraft.colorHex : undefined,
+            colorName: addDraft.lockColor ? addDraft.colorName : undefined,
+            sizeCode: addDraft.lockSize ? addDraft.sizeCode : undefined,
+            baseVariantId: addDraft.baseVariantId,
+            lockColor: addDraft.lockColor,
+            lockSize: addDraft.lockSize,
           }),
         );
       } else {
@@ -1166,7 +1204,29 @@ export function AdminProductVariantsModal({
                     />
                     Juntar
                   </label>
-                  <div style={{ display: "flex", gap: 8, marginLeft: "auto" }}>
+                  <div style={{ display: "flex", gap: 8, marginLeft: "auto", flexWrap: "wrap" }}>
+                    {normalizeColorHex(draft.colorHex) ? (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={busy || addBusy}
+                        title="Crear subvariantes S/M/L para este color"
+                        onClick={() => startSubvariant(v, "size")}
+                      >
+                        + Tamaño
+                      </button>
+                    ) : null}
+                    {normalizeSizeCode(draft.sizeCode) ? (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={busy || addBusy}
+                        title="Crear subvariantes de color para este tamaño"
+                        onClick={() => startSubvariant(v, "color")}
+                      >
+                        + Color
+                      </button>
+                    ) : null}
                     {dirty ? (
                       <button
                         type="button"

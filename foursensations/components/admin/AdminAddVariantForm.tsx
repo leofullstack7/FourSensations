@@ -13,20 +13,37 @@ export type AddVariantDraft = {
   name: string;
   price: string;
   stock: string;
+  /** Si se crea como subvariante de otra fila. */
+  baseVariantId?: string;
+  /** Prefijos bloqueados cuando se hereda el eje opuesto. */
+  lockColor?: boolean;
+  lockSize?: boolean;
 };
 
 export function emptyAddVariantDraft(
   kind: AddVariantKind = "color",
-  defaults?: { price?: string; stock?: string },
+  defaults?: {
+    price?: string;
+    stock?: string;
+    colorHex?: string;
+    colorName?: string;
+    sizeCode?: ProductSizeCode | "";
+    baseVariantId?: string;
+    lockColor?: boolean;
+    lockSize?: boolean;
+  },
 ): AddVariantDraft {
   return {
     kind,
-    colorHex: "#e8a0b4",
-    colorName: "",
-    sizeCode: "",
+    colorHex: defaults?.colorHex ?? "#e8a0b4",
+    colorName: defaults?.colorName ?? "",
+    sizeCode: defaults?.sizeCode ?? "",
     name: "",
     price: defaults?.price ?? "",
     stock: defaults?.stock ?? "0",
+    baseVariantId: defaults?.baseVariantId,
+    lockColor: defaults?.lockColor,
+    lockSize: defaults?.lockSize,
   };
 }
 
@@ -53,6 +70,9 @@ export function AdminAddVariantForm({
   onSecondary,
   onCancel,
 }: Props) {
+  const showColor = draft.kind === "color" || draft.lockColor || Boolean(draft.colorName || draft.lockSize);
+  const showSize = draft.kind === "size" || draft.lockSize || Boolean(draft.sizeCode) || draft.lockColor;
+
   return (
     <div
       style={{
@@ -67,30 +87,48 @@ export function AdminAddVariantForm({
           <button
             type="button"
             className={`btn btn-sm ${draft.kind === "color" ? "btn-primary" : "btn-outline"}`}
-            disabled={busy}
-            onClick={() => onChange({ ...draft, kind: "color", sizeCode: "" })}
+            disabled={busy || draft.lockColor || draft.lockSize}
+            onClick={() => onChange({ ...draft, kind: "color", sizeCode: draft.lockSize ? draft.sizeCode : "" })}
           >
             Color
           </button>
           <button
             type="button"
             className={`btn btn-sm ${draft.kind === "size" ? "btn-primary" : "btn-outline"}`}
-            disabled={busy}
-            onClick={() => onChange({ ...draft, kind: "size", colorHex: "#e8a0b4", colorName: "" })}
+            disabled={busy || draft.lockColor || draft.lockSize}
+            onClick={() =>
+              onChange({
+                ...draft,
+                kind: "size",
+                colorHex: draft.lockColor ? draft.colorHex : "#e8a0b4",
+                colorName: draft.lockColor ? draft.colorName : "",
+              })
+            }
           >
             Tamaño
           </button>
         </div>
       ) : null}
 
-      {draft.kind === "color" ? (
+      {draft.lockColor ? (
+        <p style={{ margin: "0 0 10px", fontSize: 12, color: "var(--text-muted)" }}>
+          Subvariante de tamaño para el color <strong>{draft.colorName || draft.colorHex}</strong>
+        </p>
+      ) : null}
+      {draft.lockSize ? (
+        <p style={{ margin: "0 0 10px", fontSize: 12, color: "var(--text-muted)" }}>
+          Subvariante de color para el tamaño <strong>{draft.sizeCode}</strong>
+        </p>
+      ) : null}
+
+      {(draft.kind === "color" || showColor) && (
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
           <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
             Color
             <input
               type="color"
               value={draft.colorHex}
-              disabled={busy}
+              disabled={busy || draft.lockColor}
               onChange={(e) => onChange({ ...draft, colorHex: e.target.value })}
             />
           </label>
@@ -99,18 +137,20 @@ export function AdminAddVariantForm({
             style={{ flex: 1, minWidth: 160 }}
             placeholder="Nombre del color"
             value={draft.colorName}
-            disabled={busy}
+            disabled={busy || draft.lockColor}
             onChange={(e) => onChange({ ...draft, colorName: e.target.value })}
           />
         </div>
-      ) : (
+      )}
+
+      {(draft.kind === "size" || showSize) && (
         <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
           {PRODUCT_SIZE_CODES.map((size) => (
             <button
               key={size}
               type="button"
               className={`btn btn-sm ${draft.sizeCode === size ? "btn-primary" : "btn-outline"}`}
-              disabled={busy}
+              disabled={busy || draft.lockSize}
               onClick={() => onChange({ ...draft, sizeCode: size })}
             >
               {size}

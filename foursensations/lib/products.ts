@@ -155,7 +155,7 @@ const getCachedStorefrontProducts = unstable_cache(
     const mapped = rows.map((r) => rowToStore(r, r.images));
     return enrichStorefrontDisplayProducts(mapped, mapped);
   },
-  ["storefront-products-v15-price-cat2"],
+  ["storefront-products-v16-create-revalidate"],
   { revalidate: 300, tags: [STOREFRONT_PRODUCTS_CACHE_TAG] }
 );
 
@@ -218,6 +218,8 @@ export async function getStorefrontCategoryProductsPage(
   }
 
   try {
+    const { ensureStoreSchemaExtras } = await import("@/lib/server/ensure-schema");
+    await ensureStoreSchemaExtras();
     const exclude = excludeIds.filter(Boolean);
     const where = categoryProductWhere(categorySlug, exclude);
 
@@ -228,7 +230,7 @@ export async function getStorefrontCategoryProductsPage(
       }),
       prisma.product.findMany({
         where,
-        orderBy: [{ featuredInHome: "desc" }, { name: "asc" }],
+        orderBy: [{ featuredInHome: "desc" }, { createdAt: "desc" }, { name: "asc" }],
         include: {
           images: { orderBy: { sortOrder: "asc" }, take: 80 },
         },
@@ -283,7 +285,7 @@ export async function getStorefrontProductsByCategory(categorySlug: string): Pro
           featuredIds.length > 0 ? featuredIds : defaultFeaturedProductIds(products);
         return orderCategoryProductsByFeatured(products, ids);
       },
-      ["storefront-products-by-category-v15-cat2", categorySlug],
+      ["storefront-products-by-category-v16-create-revalidate", categorySlug],
       { revalidate: 300, tags: [categoryProductsCacheTag(categorySlug)] },
     )();
   } catch {

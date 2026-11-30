@@ -48,8 +48,8 @@ import { ProductModalGallery } from "@/components/store/ProductModalGallery";
 import {
   ProductColorSwatchField,
   productHasColorSwatch,
-  variantsHaveColorSwatches,
 } from "@/components/store/ProductColorSwatchField";
+import { ProductVariantMatrixPicker } from "@/components/store/ProductVariantMatrixPicker";
 import {
   enrichStorefrontDisplayProducts,
   listStorefrontVariantsInGroup,
@@ -59,7 +59,9 @@ import {
   formatProductVariantLabel,
   productNeedsVariantSelection,
 } from "@/lib/store/variant-cart";
+import { analyzeVariantMatrix, matrixSelectionComplete } from "@/lib/store/variant-matrix";
 import { normalizeColorHex } from "@/lib/product-color";
+import { normalizeSizeCode } from "@/lib/product-size";
 import { resolveStoreCategoryHref } from "@/lib/store/menu-item-href";
 import type { MegaPromoByCategory } from "@/lib/site-settings";
 
@@ -613,8 +615,15 @@ export function StorefrontShell({
     return listStorefrontVariantsInGroup(products, selectedProduct.variantGroupCode);
   }, [products, selectedProduct]);
 
-  const showSelectedProductColorPicker =
-    selectedProductVariants.length >= 2 && variantsHaveColorSwatches(selectedProductVariants);
+  const selectedVariantAxes = useMemo(
+    () => analyzeVariantMatrix(selectedProductVariants),
+    [selectedProductVariants],
+  );
+
+  const showSelectedProductVariantPicker =
+    selectedProductVariants.length >= 2 ||
+    selectedVariantAxes.hasColors ||
+    selectedVariantAxes.hasSizes;
 
   const openSearch = () => {
     void ensureFullCatalog();
@@ -1340,35 +1349,35 @@ export function StorefrontShell({
                     <div className="product-modal-price-row" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
                       <StoreProductPrice product={selectedProduct} currentStyle={{ fontSize: 32 }} />
                     </div>
-                    {showSelectedProductColorPicker ? (
-                      <div
-                        className={`product-modal-color-picker${!variantColorChosen ? " product-modal-color-picker--pulse" : ""}`}
-                        style={{ marginBottom: 20 }}
-                      >
-                        <div style={{ fontSize: 13, fontWeight: 600, color: "var(--dark)", marginBottom: 10 }}>
-                          Colores disponibles
-                        </div>
-                        {!variantColorChosen ? (
-                          <p className="product-modal-color-picker__hint">
-                            Selecciona el color que deseas antes de agregar al carrito
-                          </p>
-                        ) : null}
-                        <ProductColorSwatchField
-                          items={selectedProductVariants}
+                    {showSelectedProductVariantPicker ? (
+                      <div style={{ marginBottom: 20 }}>
+                        <ProductVariantMatrixPicker
+                          variants={
+                            selectedProductVariants.length > 0
+                              ? selectedProductVariants
+                              : [selectedProduct]
+                          }
                           selectedId={variantColorChosen ? selectedProduct.id : null}
-                          onSelect={(id) => {
-                            const next = products.find((p) => p.id === id);
-                            if (next) {
-                              setSelectedProduct(next);
-                              setModalImgIdx(0);
+                          pulse={pulseVariantColors || !variantColorChosen}
+                          size="sm"
+                          onSelect={(next) => {
+                            setSelectedProduct(next);
+                            setModalImgIdx(0);
+                            const complete = matrixSelectionComplete(
+                              selectedProductVariants.length > 0
+                                ? selectedProductVariants
+                                : [selectedProduct],
+                              normalizeColorHex(next.colorHex),
+                              normalizeSizeCode(next.sizeCode),
+                            );
+                            if (complete) {
                               setVariantColorChosen(true);
                               setPulseVariantColors(false);
                             }
                           }}
-                          size="sm"
                         />
                       </div>
-                    ) : productHasColorSwatch(selectedProduct) && selectedProductVariants.length < 2 ? (
+                    ) : productHasColorSwatch(selectedProduct) ? (
                       <div className="product-modal-color-single" style={{ marginBottom: 20 }}>
                         <div style={{ fontSize: 13, fontWeight: 600, color: "var(--dark)", marginBottom: 10 }}>
                           Color
@@ -1379,37 +1388,6 @@ export function StorefrontShell({
                           onSelect={() => {}}
                           size="sm"
                         />
-                      </div>
-                    ) : selectedProductVariants.length >= 2 ? (
-                      <div
-                        className={`product-modal-color-picker${!variantColorChosen ? " product-modal-color-picker--pulse" : ""}`}
-                        style={{ marginBottom: 20 }}
-                      >
-                        <div style={{ fontSize: 13, fontWeight: 600, color: "var(--dark)", marginBottom: 10 }}>
-                          Variantes disponibles
-                        </div>
-                        {!variantColorChosen ? (
-                          <p className="product-modal-color-picker__hint">
-                            Selecciona la variante que deseas antes de agregar al carrito
-                          </p>
-                        ) : null}
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                          {selectedProductVariants.map((v) => (
-                            <button
-                              key={v.id}
-                              type="button"
-                              className={`btn btn-sm ${variantColorChosen && v.id === selectedProduct.id ? "btn-primary" : "btn-outline"}`}
-                              onClick={() => {
-                                setSelectedProduct(v);
-                                setModalImgIdx(0);
-                                setVariantColorChosen(true);
-                                setPulseVariantColors(false);
-                              }}
-                            >
-                              {formatProductVariantLabel(v) || v.name}
-                            </button>
-                          ))}
-                        </div>
                       </div>
                     ) : null}
                     <p className="product-modal-desc" style={{ fontSize: 14, color: "var(--text-light)", lineHeight: 1.75, marginBottom: 24 }}>{selectedProduct.description}</p>

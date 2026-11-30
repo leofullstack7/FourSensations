@@ -1938,6 +1938,24 @@ input, select, textarea { font-family: inherit; }
   color: var(--dusty-rose, #c9918b);
 }
 
+.product-variant-matrix__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dark);
+  margin-bottom: 10px;
+}
+
+.product-variant-matrix__sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.product-variant-matrix.product-modal-color-picker--pulse {
+  border-radius: 14px;
+  padding: 12px;
+}
+
 .form-input--needs-wholesale {
   border-color: rgba(196, 84, 122, 0.55) !important;
   box-shadow: 0 0 0 2px rgba(196, 84, 122, 0.12);

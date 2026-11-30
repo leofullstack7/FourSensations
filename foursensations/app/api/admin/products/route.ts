@@ -19,6 +19,8 @@ import {
   formatZodError,
 } from "@/lib/validation/admin-product";
 import { ensureStoreSchemaExtras } from "@/lib/server/ensure-schema";
+import { revalidateStorefrontAfterBrandChange } from "@/lib/server/revalidate-storefront-products";
+import { revalidatePath } from "next/cache";
 
 /** Siempre datos frescos de la DB (evita caché de Route Handler / CDN con lista vacía del build). */
 export const dynamic = "force-dynamic";
@@ -198,6 +200,15 @@ export async function POST(req: NextRequest) {
         },
       ],
     });
+
+    // Sin esto la vitrina / catálogo cacheado no muestra productos recién creados.
+    revalidateStorefrontAfterBrandChange({
+      categorySlugs: [row.category, row.category2].filter(Boolean) as string[],
+    });
+    revalidatePath("/");
+    revalidatePath(`/categoria/${row.category}`);
+    if (row.category2) revalidatePath(`/categoria/${row.category2}`);
+    revalidatePath(`/producto/${row.slug}`);
 
     return noStoreJson({ product: prismaProductToAdmin(row) }, { status: 201 });
   } catch (e) {
