@@ -1938,6 +1938,35 @@ input, select, textarea { font-family: inherit; }
   color: var(--dusty-rose, #c9918b);
 }
 
+.form-input--needs-wholesale {
+  border-color: rgba(196, 84, 122, 0.55) !important;
+  box-shadow: 0 0 0 2px rgba(196, 84, 122, 0.12);
+  animation: admin-wholesale-pulse 1.35s ease-in-out infinite;
+  background: linear-gradient(180deg, #fff8fb, #fff);
+}
+
+.form-input--needs-wholesale:focus {
+  animation: none;
+  border-color: var(--rose, #c4547a) !important;
+}
+
+@keyframes admin-wholesale-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px rgba(196, 84, 122, 0.1);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(196, 84, 122, 0.28);
+  }
+}
+
+.admin-wholesale-empty {
+  color: var(--dusty-rose, #c4547a);
+  font-weight: 700;
+  font-size: 12px;
+  animation: admin-wholesale-pulse 1.35s ease-in-out infinite;
+}
+
 @keyframes product-variant-pulse {
   0%,
   100% {

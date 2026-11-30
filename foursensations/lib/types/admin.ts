@@ -26,6 +26,8 @@ export type AdminProduct = {
   colorHex?: string | null;
   /** Nombre legible del color (opcional). */
   colorName?: string | null;
+  /** Tamaño de variante: S | M | L. */
+  sizeCode?: string | null;
   name: string;
   brand: string;
   category: string;
@@ -36,7 +38,7 @@ export type AdminProduct = {
   tags: string[];
   price: number;
   originalPrice: number | null;
-  /** Precio mayorista en COP; null = fórmula/tabla por nombre. */
+  /** Precio mayorista en COP; null = sin precio mayorista cargado. */
   wholesalePrice: number | null;
   /** % de descuento de admin (1–90). */
   discountPercent?: number | null;

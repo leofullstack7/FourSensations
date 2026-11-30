@@ -25,6 +25,11 @@ export type HomeHeroBannerSlide = {
   mobile: string;
   alt?: string;
   href?: string;
+  /** Cómo se eligió el destino en admin. */
+  destKind?: "section" | "product" | "";
+  /** Id de sección predefinida o slug de producto (solo UI/admin). */
+  destId?: string;
+  destLabel?: string;
 };
 
 export type HomeContentSettings = {
@@ -124,11 +129,19 @@ export function normalizeHomeHeroBanners(raw: unknown): HomeHeroBannerSlide[] {
       const mobile = typeof o.mobile === "string" ? o.mobile.trim() : "";
       const alt = typeof o.alt === "string" ? o.alt.trim() : "";
       const href = typeof o.href === "string" ? o.href.trim() : "";
+      const destKindRaw = typeof o.destKind === "string" ? o.destKind.trim() : "";
+      const destKind =
+        destKindRaw === "section" || destKindRaw === "product" ? destKindRaw : "";
+      const destId = typeof o.destId === "string" ? o.destId.trim() : "";
+      const destLabel = typeof o.destLabel === "string" ? o.destLabel.trim() : "";
       out.push({
         desktop,
         mobile,
         ...(alt ? { alt } : {}),
         ...(href ? { href } : {}),
+        ...(destKind ? { destKind } : {}),
+        ...(destId ? { destId } : {}),
+        ...(destLabel ? { destLabel } : {}),
       });
     } else {
       out.push({ desktop: "", mobile: "" });

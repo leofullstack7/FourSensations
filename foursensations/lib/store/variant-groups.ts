@@ -128,7 +128,23 @@ export function buildVariantColorsForGroup(
   return colors;
 }
 
-/** Añade `variantCount` y `variantColors` a tarjetas representantes de un grupo. */
+/** Tamaños S/M/L del grupo, en orden de variante. */
+export function buildVariantSizesForGroup(
+  products: StoreProduct[],
+  variantGroupCode: string,
+): string[] {
+  const seen = new Set<string>();
+  const sizes: string[] = [];
+  for (const v of listStorefrontVariantsInGroup(products, variantGroupCode)) {
+    const size = v.sizeCode?.trim().toUpperCase();
+    if (!size || seen.has(size)) continue;
+    seen.add(size);
+    sizes.push(size);
+  }
+  return sizes;
+}
+
+/** Añade `variantCount`, colores y tamaños a tarjetas representantes de un grupo. */
 export function enrichStorefrontDisplayProducts(
   displayRows: StoreProduct[],
   allProducts: StoreProduct[]
@@ -138,16 +154,21 @@ export function enrichStorefrontDisplayProducts(
     const code = canonicalVariantGroupCode(p.variantGroupCode);
     if (!code) {
       const hex = normalizeColorHex(p.colorHex);
-      return hex
-        ? { ...p, variantColors: [{ hex, name: p.colorName?.trim() || null }] }
-        : p;
+      const size = p.sizeCode?.trim().toUpperCase();
+      return {
+        ...p,
+        ...(hex ? { variantColors: [{ hex, name: p.colorName?.trim() || null }] } : {}),
+        ...(size ? { variantSizes: [size] } : {}),
+      };
     }
     const count = counts.get(code) ?? 1;
     const variantColors = buildVariantColorsForGroup(allProducts, code);
+    const variantSizes = buildVariantSizesForGroup(allProducts, code);
     return {
       ...p,
       ...(count >= 2 ? { variantCount: count } : {}),
       ...(variantColors.length > 0 ? { variantColors } : {}),
+      ...(variantSizes.length > 0 ? { variantSizes } : {}),
     };
   });
 }

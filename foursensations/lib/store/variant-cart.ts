@@ -17,7 +17,11 @@ export function productNeedsVariantSelection(
   return colored.length >= 2 || siblings.length >= 2;
 }
 
-export function formatProductVariantLabel(product: Pick<StoreProduct, "colorName" | "colorHex">): string | null {
+export function formatProductVariantLabel(
+  product: Pick<StoreProduct, "colorName" | "colorHex" | "sizeCode">,
+): string | null {
+  const size = product.sizeCode?.trim().toUpperCase();
+  if (size) return size;
   const name = product.colorName?.trim();
   if (name) return name;
   const hex = normalizeColorHex(product.colorHex);
@@ -25,7 +29,7 @@ export function formatProductVariantLabel(product: Pick<StoreProduct, "colorName
 }
 
 export function formatOrderLineName(
-  product: Pick<StoreProduct, "name" | "colorName" | "colorHex">,
+  product: Pick<StoreProduct, "name" | "colorName" | "colorHex" | "sizeCode">,
 ): string {
   const variant = formatProductVariantLabel(product);
   if (!variant) return product.name;

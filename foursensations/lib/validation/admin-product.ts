@@ -56,6 +56,13 @@ export const adminProductCreateSchema = z.object({
     .optional()
     .refine((v) => v == null || v === "" || /^#[0-9A-Fa-f]{6}$/.test(v), "colorHex inválido"),
   colorName: z.string().trim().max(80).nullable().optional(),
+  sizeCode: z
+    .string()
+    .trim()
+    .max(4)
+    .nullable()
+    .optional()
+    .refine((v) => v == null || v === "" || /^(S|M|L)$/i.test(v), "sizeCode inválido (S, M o L)"),
   variantGroupCode: z.string().trim().min(1).max(120).nullable().optional(),
   variantGroupOrder: z.coerce.number().int().min(0).max(9999).nullable().optional(),
   /** URLs ya subidas a nuestro CDN (vía `/api/admin/upload`); se validan en el handler. */
@@ -106,6 +113,13 @@ export const adminProductUpdateSchema = z
       .optional()
       .refine((v) => v == null || v === "" || /^#[0-9A-Fa-f]{6}$/.test(v), "colorHex inválido"),
     colorName: z.string().trim().max(80).nullable().optional(),
+    sizeCode: z
+      .string()
+      .trim()
+      .max(4)
+      .nullable()
+      .optional()
+      .refine((v) => v == null || v === "" || /^(S|M|L)$/i.test(v), "sizeCode inválido (S, M o L)"),
     storefrontCopy: z
       .object({
         title: z.string().trim().max(200),

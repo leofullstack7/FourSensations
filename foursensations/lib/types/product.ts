@@ -13,7 +13,7 @@ export type StoreProduct = {
   tags: string[];
   price: number;
   originalPrice: number | null;
-  /** Override de precio mayorista desde admin; null = fórmula/tabla. */
+  /** Precio mayorista cargado en admin; null = sin override. */
   wholesalePrice?: number | null;
   /** Entero 1–90 para badge «15% desc»; null si no hay oferta real. */
   discountPercent?: number | null;
@@ -48,8 +48,12 @@ export type StoreProduct = {
   colorHex?: string | null;
   /** Nombre legible del color (opcional). */
   colorName?: string | null;
+  /** Tamaño de variante: S | M | L. */
+  sizeCode?: string | null;
   /** Colores de todas las variantes del grupo (para bolitas en la tarjeta). */
   variantColors?: { hex: string; name?: string | null }[];
+  /** Tamaños del grupo (S/M/L) para selector en ficha. */
+  variantSizes?: string[];
   /** Precio de vitrina mayorista (tachado = público). */
   isWholesalePrice?: boolean;
 };

@@ -10,9 +10,17 @@ import {
   removeProductGalleryImage,
   uploadAdminProductImage,
 } from "@/lib/api/admin-upload";
-import { updateAdminProduct } from "@/lib/api/admin-products";
+import { createAdminProductVariant, updateAdminProduct } from "@/lib/api/admin-products";
 import { isDisplayableImageUrl } from "@/lib/util/image-url";
 import { isValidColorHex, normalizeColorHex } from "@/lib/product-color";
+import { PRODUCT_SIZE_CODES, normalizeSizeCode } from "@/lib/product-size";
+import {
+  AdminAddVariantForm,
+  AdminVariantKindChooser,
+  emptyAddVariantDraft,
+  type AddVariantDraft,
+  type AddVariantKind,
+} from "@/components/admin/AdminAddVariantForm";
 
 function VariantThumb({
   imageUrl,
@@ -82,6 +90,7 @@ export type VariantEditDraft = {
   tags: string;
   colorHex: string;
   colorName: string;
+  sizeCode: string;
   externalRef: string;
 };
 
@@ -99,6 +108,7 @@ function draftFromProduct(v: AdminProduct): VariantEditDraft {
     tags: (v.tags ?? []).join(", "),
     colorHex: v.colorHex ?? "",
     colorName: v.colorName ?? "",
+    sizeCode: v.sizeCode ?? "",
     externalRef: v.externalRef ?? "",
   };
 }
@@ -117,6 +127,7 @@ function draftsEqual(a: VariantEditDraft, b: VariantEditDraft): boolean {
     a.tags === b.tags &&
     a.colorHex === b.colorHex &&
     a.colorName === b.colorName &&
+    a.sizeCode === b.sizeCode &&
     a.externalRef === b.externalRef
   );
 }
@@ -145,6 +156,7 @@ export type VariantSavePayload = {
   tags: string[];
   colorHex: string | null;
   colorName: string | null;
+  sizeCode: string | null;
   externalRef: string | null;
 };
 
@@ -166,6 +178,8 @@ type Props = {
     absorbedIds: string[];
     name: string;
   }) => Promise<void>;
+  /** Tras crear una variante nueva desde el modal. */
+  onVariantCreated?: (product: AdminProduct) => void | Promise<void>;
 };
 
 export function AdminProductVariantsModal({
@@ -181,6 +195,7 @@ export function AdminProductVariantsModal({
   onVariantProductUpdated,
   categoryDisplayName,
   onMergeVariants,
+  onVariantCreated,
 }: Props) {
   const [mounted, setMounted] = useState(false);
   const [expandedImage, setExpandedImage] = useState<string | null>(null);
@@ -193,6 +208,9 @@ export function AdminProductVariantsModal({
   const [drafts, setDrafts] = useState<Record<string, VariantEditDraft>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string | null>>({});
   const [imageBusyId, setImageBusyId] = useState<string | null>(null);
+  const [addDraft, setAddDraft] = useState<AddVariantDraft | null>(null);
+  const [addBusy, setAddBusy] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
 
   useEffect(() => setMounted(true), []);
 
@@ -205,12 +223,17 @@ export function AdminProductVariantsModal({
       setDrafts({});
       setFieldErrors({});
       setImageBusyId(null);
+      setAddDraft(null);
+      setAddBusy(false);
+      setAddError(null);
     }
   }, [open]);
 
   const variants = useMemo(() => {
-    if (!anchorProduct?.variantGroupCode?.trim()) return [];
-    return listVariantsInGroup(allProducts, anchorProduct.variantGroupCode);
+    if (!anchorProduct) return [];
+    if (!anchorProduct.variantGroupCode?.trim()) return [anchorProduct];
+    const list = listVariantsInGroup(allProducts, anchorProduct.variantGroupCode);
+    return list.length > 0 ? list : [anchorProduct];
   }, [anchorProduct, allProducts]);
 
   useEffect(() => {
@@ -319,6 +342,16 @@ export function AdminProductVariantsModal({
       }
       colorHex = normalizeColorHex(hexRaw);
     }
+    const sizeRaw = draft.sizeCode.trim();
+    let sizeCode: string | null = null;
+    if (sizeRaw) {
+      const size = normalizeSizeCode(sizeRaw);
+      if (!size) {
+        setFieldErrors((prev) => ({ ...prev, [v.id]: "Tamaño inválido (S, M o L)" }));
+        return;
+      }
+      sizeCode = size;
+    }
     const tags = draft.tags
       .split(/[,;]+/)
       .map((t) => t.trim())
@@ -345,8 +378,64 @@ export function AdminProductVariantsModal({
       tags,
       colorHex,
       colorName: draft.colorName.trim() || null,
+      sizeCode,
       externalRef: draft.externalRef.trim() || null,
     });
+  };
+
+  const startAdd = (kind: AddVariantKind) => {
+    if (!anchorProduct) return;
+    setAddError(null);
+    setAddDraft(
+      emptyAddVariantDraft(kind, {
+        price: String(anchorProduct.price ?? 0),
+        stock: "0",
+      }),
+    );
+  };
+
+  const submitAdd = async (andAnother: boolean) => {
+    if (!anchorProduct || !addDraft) return;
+    if (addDraft.kind === "color") {
+      if (!isValidColorHex(addDraft.colorHex)) {
+        setAddError("Elige un color válido");
+        return;
+      }
+    } else if (!normalizeSizeCode(addDraft.sizeCode)) {
+      setAddError("Elige un tamaño S, M o L");
+      return;
+    }
+    const price = parseOptionalInt(addDraft.price);
+    const stock = parseOptionalInt(addDraft.stock);
+    setAddBusy(true);
+    setAddError(null);
+    try {
+      const created = await createAdminProductVariant(anchorProduct.id, {
+        kind: addDraft.kind,
+        colorHex: addDraft.kind === "color" ? addDraft.colorHex : undefined,
+        colorName: addDraft.kind === "color" ? addDraft.colorName.trim() || undefined : undefined,
+        sizeCode: addDraft.kind === "size" ? addDraft.sizeCode || undefined : undefined,
+        name: addDraft.name.trim() || undefined,
+        price: price ?? undefined,
+        stock: stock ?? 0,
+        inheritImages: true,
+      });
+      if (onVariantCreated) await onVariantCreated(created);
+      if (andAnother) {
+        setAddDraft(
+          emptyAddVariantDraft(addDraft.kind, {
+            price: String(anchorProduct.price ?? 0),
+            stock: "0",
+          }),
+        );
+      } else {
+        setAddDraft(null);
+      }
+    } catch (e) {
+      setAddError(e instanceof Error ? e.message : "No se pudo crear la variante");
+    } finally {
+      setAddBusy(false);
+    }
   };
 
   const notifyProductUpdated = async (updated: AdminProduct) => {
@@ -435,9 +524,9 @@ export function AdminProductVariantsModal({
     }
   };
 
-  if (!mounted || !open || !anchorProduct || variants.length < 2) return null;
+  if (!mounted || !open || !anchorProduct) return null;
 
-  const groupLabel = anchorProduct.variantGroupCode?.trim() ?? "—";
+  const groupLabel = anchorProduct.variantGroupCode?.trim() ?? "Sin grupo (se creará al añadir)";
 
   return createPortal(
     <>
@@ -462,9 +551,33 @@ export function AdminProductVariantsModal({
           Variantes del producto
         </div>
         <p style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 12 }}>
-          Grupo <strong>{groupLabel}</strong> · {variants.length} variante(s). Edita nombre, valor, color,
-          descripción y guarda cada variante.
+          Grupo <strong>{groupLabel}</strong> · {variants.length} variante(s). Puedes añadir color o tamaño
+          (S/M/L). Las de tamaño heredan las fotos del principal.
         </p>
+        <div style={{ marginBottom: 16 }}>
+          {addDraft ? (
+            <>
+              <AdminAddVariantForm
+                draft={addDraft}
+                busy={addBusy}
+                submitLabel="Guardar variante"
+                secondaryLabel="Añadir otra"
+                onChange={setAddDraft}
+                onSubmit={() => submitAdd(false)}
+                onSecondary={() => submitAdd(true)}
+                onCancel={() => {
+                  setAddDraft(null);
+                  setAddError(null);
+                }}
+              />
+              {addError ? (
+                <p style={{ marginTop: 8, color: "var(--dusty-rose)", fontSize: 13 }}>{addError}</p>
+              ) : null}
+            </>
+          ) : (
+            <AdminVariantKindChooser onPick={startAdd} />
+          )}
+        </div>
         {selectedVariants.length > 0 ? (
           <div
             style={{
@@ -684,13 +797,13 @@ export function AdminProductVariantsModal({
                         />
                       </label>
                       <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11 }}>
-                        <span style={{ color: "var(--text-muted)" }}>Mayorista</span>
+                        <span style={{ color: "var(--text-muted)" }}>Mayorista (obligatorio si aplica)</span>
                         <input
-                          className="form-input"
+                          className={`form-input${!draft.wholesalePrice.trim() ? " form-input--needs-wholesale" : ""}`}
                           inputMode="numeric"
                           value={draft.wholesalePrice}
                           disabled={busy}
-                          placeholder="Opcional"
+                          placeholder="Indica el precio mayorista"
                           onChange={(e) => patchDraft(v.id, { wholesalePrice: e.target.value })}
                         />
                       </label>
@@ -860,6 +973,30 @@ export function AdminProductVariantsModal({
                           onChange={(e) => patchDraft(v.id, { colorName: e.target.value })}
                         />
                       </label>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11 }}>
+                        <span style={{ color: "var(--text-muted)" }}>Tamaño</span>
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${!draft.sizeCode ? "btn-primary" : "btn-outline"}`}
+                            disabled={busy}
+                            onClick={() => patchDraft(v.id, { sizeCode: "" })}
+                          >
+                            —
+                          </button>
+                          {PRODUCT_SIZE_CODES.map((size) => (
+                            <button
+                              key={size}
+                              type="button"
+                              className={`btn btn-sm ${draft.sizeCode === size ? "btn-primary" : "btn-outline"}`}
+                              disabled={busy}
+                              onClick={() => patchDraft(v.id, { sizeCode: size })}
+                            >
+                              {size}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     </div>
 
                     <div

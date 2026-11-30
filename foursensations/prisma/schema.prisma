@@ -121,6 +121,8 @@ model Product {
   colorHex       String?
   /// Nombre legible del color (opcional).
   colorName      String?
+  /// Variante de tamaño: S | M | L (null = no es variante de tamaño).
+  sizeCode       String?
   active        Boolean        @default(true)
   /// Mapa JSON de campos generados por IA, ej. { "description": true, "tags": true }
   aiGeneratedFields Json?

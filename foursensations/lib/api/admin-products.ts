@@ -69,6 +69,31 @@ export async function createAdminProduct(body: Record<string, unknown>): Promise
   return normalizeAdminProduct(data.product);
 }
 
+export async function createAdminProductVariant(
+  primaryId: string,
+  body: {
+    kind: "color" | "size";
+    colorHex?: string;
+    colorName?: string;
+    sizeCode?: string;
+    name?: string;
+    price?: number;
+    stock?: number;
+    wholesalePrice?: number | null;
+    inheritImages?: boolean;
+  },
+): Promise<AdminProduct> {
+  const res = await adminFetch(`/api/admin/products/${encodeURIComponent(primaryId)}/variants`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  const data = (await res.json()) as { product: AdminProduct };
+  return normalizeAdminProduct(data.product);
+}
+
 export async function updateAdminProduct(
   id: string,
   body: Record<string, unknown>

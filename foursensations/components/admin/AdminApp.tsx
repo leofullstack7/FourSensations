@@ -156,7 +156,6 @@ import { isDisplayableImageUrl } from "@/lib/util/image-url";
 import type { AdminCategoryTree } from "@/lib/types/admin-category";
 import type { AdminProduct, AdminSale } from "@/lib/types/admin";
 import { formatPrice } from "@/lib/format";
-import { getWholesaleUnitPrice } from "@/lib/wholesale-pricing";
 import { AdminCombosPanel } from "@/components/admin/AdminCombosPanel";
 import { AdminFulfillmentKanban } from "@/components/admin/AdminFulfillmentKanban";
 import { AdminDiscountsPanel } from "@/components/admin/AdminDiscountsPanel";
@@ -2870,10 +2869,13 @@ function AdminProductListTab({
                     </td>
                     <td>{formatPrice(p.price)}</td>
                     <td>
-                      {formatPrice(getWholesaleUnitPrice(p.name, p.price, p.wholesalePrice))}
-                      {p.wholesalePrice == null ? (
-                        <div style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 2 }}>auto</div>
-                      ) : null}
+                      {p.wholesalePrice != null ? (
+                        formatPrice(p.wholesalePrice)
+                      ) : (
+                        <span className="admin-wholesale-empty" title="Debes indicar el precio mayorista">
+                          Por definir
+                        </span>
+                      )}
                     </td>
                     <td>{p.stock}</td>
                     <td style={{ textAlign: "center", verticalAlign: "middle" }}>
@@ -2903,7 +2905,14 @@ function AdminProductListTab({
                           {variantCount}
                         </button>
                       ) : (
-                        <span style={{ color: "var(--text-muted)" }}>—</span>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          title="Añadir variantes de color o tamaño"
+                          onClick={() => setVariantsModalProduct(p)}
+                        >
+                          add
+                        </button>
                       )}
                     </td>
                     <td style={{ textAlign: "center", verticalAlign: "middle" }}>
@@ -3014,6 +3023,11 @@ function AdminProductListTab({
             setVariantSavingId(null);
           }
         }}
+        onVariantCreated={async (created) => {
+          await onProductsRefresh();
+          setVariantsModalProduct((prev) => prev ?? created);
+          showToast("Variante añadida", "success", "✓");
+        }}
         onVariantProductUpdated={async (updated) => {
           await onProductsRefresh();
           if (
@@ -3104,8 +3118,19 @@ function AdminAddProductForm({
   const [uploadingGallery, setUploadingGallery] = useState(false);
   const [bankOpenFor, setBankOpenFor] = useState<"main" | "gallery" | null>(null);
   const [variantDrafts, setVariantDrafts] = useState<
-    Array<{ id: string; colorName: string; colorHex: string; openMore: boolean; name: string; price: string; stock: string }>
+    Array<{
+      id: string;
+      kind: "color" | "size";
+      colorName: string;
+      colorHex: string;
+      sizeCode: string;
+      openMore: boolean;
+      name: string;
+      price: string;
+      stock: string;
+    }>
   >([]);
+  const [pendingVariantKind, setPendingVariantKind] = useState<"color" | "size" | null>(null);
 
   const categorySelectOptions = useMemo(() => {
     const sorted = [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
@@ -3198,14 +3223,19 @@ function AdminAddProductForm({
           <input type="number" className="form-input" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Precio de venta / oferta" />
         </div>
         <div className="form-group">
-          <label className="form-label">Precio mayorista</label>
+          <label className="form-label">Precio mayorista *</label>
           <input
             type="number"
-            className="form-input"
+            className={`form-input${!wholesalePrice.trim() ? " form-input--needs-wholesale" : ""}`}
             value={wholesalePrice}
             onChange={(e) => setWholesalePrice(e.target.value)}
-            placeholder="Opcional — precio en sección mayorista"
+            placeholder="Indica el precio mayorista"
           />
+          {!wholesalePrice.trim() ? (
+            <p style={{ fontSize: 11, color: "var(--dusty-rose)", marginTop: 6 }}>
+              Debes cargar el precio mayorista (ya no se calcula solo).
+            </p>
+          ) : null}
         </div>
         <div className="form-group">
           <label className="form-label">Stock inicial *</label>
@@ -3382,29 +3412,64 @@ function AdminAddProductForm({
         </div>
       </div>
       <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid var(--line)" }}>
-        <button
-          type="button"
-          className="btn btn-outline"
-          disabled={saving}
-          onClick={() =>
-            setVariantDrafts((prev) => [
-              ...prev,
-              {
-                id: `v-${Date.now()}-${prev.length}`,
-                colorName: "",
-                colorHex: "#e8a0b4",
-                openMore: false,
-                name: "",
-                price: price,
-                stock: stock || "10",
-              },
-            ])
-          }
-        >
-          AGREGAR VARIANTES
-        </button>
+        {pendingVariantKind == null ? (
+          <button
+            type="button"
+            className="btn btn-outline"
+            disabled={saving}
+            onClick={() => setPendingVariantKind("color")}
+          >
+            AGREGAR VARIANTES
+          </button>
+        ) : (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
+            <span style={{ fontSize: 13, fontWeight: 600 }}>Tipo de variante:</span>
+            <button
+              type="button"
+              className={`btn btn-sm ${pendingVariantKind === "color" ? "btn-primary" : "btn-outline"}`}
+              onClick={() => setPendingVariantKind("color")}
+            >
+              Color
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${pendingVariantKind === "size" ? "btn-primary" : "btn-outline"}`}
+              onClick={() => setPendingVariantKind("size")}
+            >
+              Tamaño
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={saving}
+              onClick={() => {
+                const kind = pendingVariantKind;
+                setVariantDrafts((prev) => [
+                  ...prev,
+                  {
+                    id: `v-${Date.now()}-${prev.length}`,
+                    kind,
+                    colorName: "",
+                    colorHex: "#e8a0b4",
+                    sizeCode: kind === "size" ? "M" : "",
+                    openMore: false,
+                    name: "",
+                    price,
+                    stock: stock || "10",
+                  },
+                ]);
+                setPendingVariantKind(null);
+              }}
+            >
+              Continuar
+            </button>
+            <button type="button" className="btn btn-sm btn-outline" onClick={() => setPendingVariantKind(null)}>
+              Cancelar
+            </button>
+          </div>
+        )}
         <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--text-muted)" }}>
-          Heredan la info del producto principal. Destaca el color; el resto va en «Ver más».
+          Elige Color o Tamaño (S/M/L). Las de tamaño heredan las fotos del producto principal.
         </p>
         {variantDrafts.map((v, idx) => (
           <div
@@ -3418,30 +3483,53 @@ function AdminAddProductForm({
             }}
           >
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-              <strong style={{ fontSize: 13 }}>Variante {idx + 1}</strong>
-              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
-                Color
-                <input
-                  type="color"
-                  value={v.colorHex}
-                  onChange={(e) =>
-                    setVariantDrafts((list) =>
-                      list.map((x) => (x.id === v.id ? { ...x, colorHex: e.target.value } : x)),
-                    )
-                  }
-                />
-              </label>
-              <input
-                className="form-input"
-                style={{ flex: 1, minWidth: 140 }}
-                placeholder="Nombre del color"
-                value={v.colorName}
-                onChange={(e) =>
-                  setVariantDrafts((list) =>
-                    list.map((x) => (x.id === v.id ? { ...x, colorName: e.target.value } : x)),
-                  )
-                }
-              />
+              <strong style={{ fontSize: 13 }}>
+                Variante {idx + 1} · {v.kind === "size" ? "Tamaño" : "Color"}
+              </strong>
+              {v.kind === "color" ? (
+                <>
+                  <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+                    Color
+                    <input
+                      type="color"
+                      value={v.colorHex}
+                      onChange={(e) =>
+                        setVariantDrafts((list) =>
+                          list.map((x) => (x.id === v.id ? { ...x, colorHex: e.target.value } : x)),
+                        )
+                      }
+                    />
+                  </label>
+                  <input
+                    className="form-input"
+                    style={{ flex: 1, minWidth: 140 }}
+                    placeholder="Nombre del color"
+                    value={v.colorName}
+                    onChange={(e) =>
+                      setVariantDrafts((list) =>
+                        list.map((x) => (x.id === v.id ? { ...x, colorName: e.target.value } : x)),
+                      )
+                    }
+                  />
+                </>
+              ) : (
+                <div style={{ display: "flex", gap: 6 }}>
+                  {(["S", "M", "L"] as const).map((size) => (
+                    <button
+                      key={size}
+                      type="button"
+                      className={`btn btn-sm ${v.sizeCode === size ? "btn-primary" : "btn-outline"}`}
+                      onClick={() =>
+                        setVariantDrafts((list) =>
+                          list.map((x) => (x.id === v.id ? { ...x, sizeCode: size } : x)),
+                        )
+                      }
+                    >
+                      {size}
+                    </button>
+                  ))}
+                </div>
+              )}
               <button
                 type="button"
                 className="btn btn-sm btn-outline"
@@ -3469,7 +3557,7 @@ function AdminAddProductForm({
                   <input
                     className="form-input"
                     value={v.name}
-                    placeholder={`${name.trim() || "Producto"} — ${v.colorName || "color"}`}
+                    placeholder={`${name.trim() || "Producto"} — ${v.kind === "size" ? v.sizeCode || "talla" : v.colorName || "color"}`}
                     onChange={(e) =>
                       setVariantDrafts((list) =>
                         list.map((x) => (x.id === v.id ? { ...x, name: e.target.value } : x)),
@@ -3507,6 +3595,17 @@ function AdminAddProductForm({
             ) : null}
           </div>
         ))}
+        {variantDrafts.length > 0 ? (
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            style={{ marginTop: 10 }}
+            disabled={saving}
+            onClick={() => setPendingVariantKind("color")}
+          >
+            Añadir otra
+          </button>
+        ) : null}
       </div>
 
       <div style={{ display: "flex", gap: 12, marginTop: 12 }}>
@@ -3570,10 +3669,13 @@ function AdminAddProductForm({
                 });
                 for (let i = 0; i < variantDrafts.length; i++) {
                   const v = variantDrafts[i]!;
+                  const isSize = v.kind === "size";
+                  const sizeLabel = (v.sizeCode || "M").toUpperCase();
                   const colorLabel = v.colorName.trim() || `Color ${i + 1}`;
+                  const label = isSize ? sizeLabel : colorLabel;
                   const vPrice = Math.round(Number(v.price)) || pr;
                   await onSubmit({
-                    name: (v.name.trim() || `${name.trim()} — ${colorLabel}`).slice(0, 160),
+                    name: (v.name.trim() || `${name.trim()} — ${label}`).slice(0, 160),
                     brand: brand || "Four Sensations",
                     category,
                     subcategory: subcategory.trim(),
@@ -3592,8 +3694,9 @@ function AdminAddProductForm({
                     extraImageUrls: galleryUrls.length ? galleryUrls : undefined,
                     active: true,
                     isNew: false,
-                    colorHex: v.colorHex,
-                    colorName: colorLabel,
+                    ...(isSize
+                      ? { sizeCode: sizeLabel, colorHex: null, colorName: null }
+                      : { colorHex: v.colorHex, colorName: colorLabel, sizeCode: null }),
                     variantGroupCode: groupCode,
                     variantGroupOrder: i + 1,
                   });
@@ -10419,9 +10522,11 @@ function AdminProductDetailModal({
                   </div>
                   <div className="admin-card" style={{ padding: 12 }}>
                     <strong>Precio mayorista:</strong>{" "}
-                    {formatPrice(getWholesaleUnitPrice(product.name, product.price, product.wholesalePrice))}
+                    {product.wholesalePrice != null
+                      ? formatPrice(product.wholesalePrice)
+                      : "Por definir"}
                     {product.wholesalePrice == null ? (
-                      <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>Calculado automáticamente</div>
+                      <div style={{ fontSize: 11, color: "var(--dusty-rose)", marginTop: 4 }}>Por definir — edítalo para cargarlo</div>
                     ) : null}
                   </div>
                   <div className="admin-card" style={{ padding: 12 }}>
@@ -10673,23 +10778,17 @@ function AdminProductDetailModal({
                   <label className="form-label">Precio mayorista</label>
                   <input
                     type="number"
-                    className="form-input"
+                    className={`form-input${!editWholesalePrice.trim() ? " form-input--needs-wholesale" : ""}`}
                     value={editWholesalePrice}
                     disabled={editBusy}
                     onChange={(e) => setEditWholesalePrice(e.target.value)}
-                    placeholder="Vacío = automático"
+                    placeholder="Indica el precio mayorista"
                   />
-                  <p style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 6 }}>
-                    Si lo dejas vacío se usa el precio automático (
-                    {formatPrice(
-                      getWholesaleUnitPrice(
-                        editName || product.name,
-                        Number(String(editPrice).replace(",", ".")) || product.price,
-                        null,
-                      ),
-                    )}
-                    ).
-                  </p>
+                  {!editWholesalePrice.trim() ? (
+                    <p style={{ fontSize: 11, color: "var(--dusty-rose)", marginTop: 6 }}>
+                      Debes cargarlo aquí. Ya no se calcula automáticamente.
+                    </p>
+                  ) : null}
                 </div>
                 <div className="form-group">
                   <label className="form-label">Stock</label>
@@ -10981,7 +11080,7 @@ function AdminProductDetailModal({
                       (!Number.isFinite(wholesaleNum) || wholesaleNum < 0 || !Number.isInteger(wholesaleNum))
                     ) {
                       showToast(
-                        "El precio mayorista debe ser un número entero en pesos, o déjalo vacío para el automático.",
+                        "El precio mayorista debe ser un número entero en pesos, o déjalo vacío.",
                         "danger",
                         "⚠️",
                       );

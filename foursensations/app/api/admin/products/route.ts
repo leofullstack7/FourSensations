@@ -169,6 +169,7 @@ export async function POST(req: NextRequest) {
         externalRef,
         colorHex: data.colorHex || null,
         colorName: data.colorName || null,
+        sizeCode: data.sizeCode?.trim() ? data.sizeCode.trim().toUpperCase() : null,
         variantGroupCode: data.variantGroupCode || null,
         variantGroupOrder: data.variantGroupOrder ?? null,
         isNew: data.isNew,

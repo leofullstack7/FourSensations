@@ -31,6 +31,7 @@ export async function ensureStoreSchemaExtras(): Promise<void> {
       await addColumnIfMissing("Product", "badgeMessage", "TEXT");
       await addColumnIfMissing("Product", "category2", "TEXT");
       await addColumnIfMissing("Product", "subcategory2", "TEXT");
+      await addColumnIfMissing("Product", "sizeCode", "TEXT");
       try {
         await prisma.$executeRawUnsafe(
           `CREATE INDEX IF NOT EXISTS "Product_category2_idx" ON "Product"("category2")`,

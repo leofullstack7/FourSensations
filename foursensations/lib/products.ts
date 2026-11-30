@@ -85,6 +85,7 @@ type ProductRow = {
   variantGroupOrder?: number | null;
   colorHex?: string | null;
   colorName?: string | null;
+  sizeCode?: string | null;
 };
 
 function rowToStore(p: ProductRow, galleryRows: { url: string }[] = []): StoreProduct {
@@ -134,6 +135,9 @@ function rowToStore(p: ProductRow, galleryRows: { url: string }[] = []): StorePr
     variantGroupOrder: p.variantGroupOrder ?? null,
     ...(p.colorHex?.trim() ? { colorHex: p.colorHex.trim() } : {}),
     ...(p.colorName?.trim() ? { colorName: p.colorName.trim() } : {}),
+    ...((p as { sizeCode?: string | null }).sizeCode?.trim()
+      ? { sizeCode: (p as { sizeCode?: string | null }).sizeCode!.trim().toUpperCase() }
+      : {}),
   };
 }
 

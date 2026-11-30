@@ -22,6 +22,12 @@ import {
   type LandingCollages,
 } from "@/lib/site-settings";
 import { getDefaultHeroBannerSlides } from "@/components/store/StoreHomeHero";
+import {
+  HOME_HERO_SECTION_DESTINATIONS,
+  productHrefFromSlug,
+} from "@/lib/home-hero-destinations";
+import { fetchAdminProducts } from "@/lib/api/admin-products";
+import type { AdminProduct } from "@/lib/types/admin";
 
 const COLLAGE_LABELS: Record<LandingCollageSlug, string> = {
   "cuidado-capilar": "Cuidado capilar",
@@ -174,6 +180,11 @@ export function AdminLandingContentPanel({ active, showToast }: Props) {
   const [homeContent, setHomeContent] = useState<HomeContentSettings | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [collageBankIndex, setCollageBankIndex] = useState<number | null>(null);
+  const [heroDestPicker, setHeroDestPicker] = useState<number | null>(null);
+  const [heroDestMode, setHeroDestMode] = useState<"ask" | "section" | "product">("ask");
+  const [productSearch, setProductSearch] = useState("");
+  const [productOptions, setProductOptions] = useState<AdminProduct[]>([]);
+  const [productsLoaded, setProductsLoaded] = useState(false);
 
   const load = useCallback(async () => {
     const res = await adminFetch("/api/admin/site-settings", { cache: "no-store", credentials: "include" });
@@ -322,12 +333,26 @@ export function AdminLandingContentPanel({ active, showToast }: Props) {
     return {
       desktop: slide.desktop || fallback.desktop,
       mobile: slide.mobile || fallback.mobile,
-      alt: slide.alt || fallback.alt,
-      href: slide.href || fallback.href,
+      alt: slide.alt || fallback.alt || "",
+      href: slide.href || fallback.href || "",
+      destKind: slide.destKind || "",
+      destId: slide.destId || "",
+      destLabel: slide.destLabel || "",
       hasDesktopOverride: Boolean(slide.desktop),
       hasMobileOverride: Boolean(slide.mobile),
     };
   });
+
+  const ensureProducts = async () => {
+    if (productsLoaded) return;
+    try {
+      const list = await fetchAdminProducts();
+      setProductOptions(list.filter((p) => p.active !== false));
+      setProductsLoaded(true);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "No se pudieron cargar productos", "danger");
+    }
+  };
 
   const patchHeroSlide = async (
     index: number,
@@ -340,6 +365,43 @@ export function AdminLandingContentPanel({ active, showToast }: Props) {
       i === index ? { ...slide, ...patch } : slide,
     );
     await saveHomeContent({ ...homeContent, heroBanners: nextBanners }, busy, uploadMeta);
+  };
+
+  const openHeroDestPicker = (index: number) => {
+    setHeroDestPicker(index);
+    setHeroDestMode("ask");
+    setProductSearch("");
+  };
+
+  const applyHeroSection = async (index: number, sectionId: string) => {
+    const dest = HOME_HERO_SECTION_DESTINATIONS.find((d) => d.id === sectionId);
+    if (!dest) return;
+    await patchHeroSlide(
+      index,
+      {
+        href: dest.href,
+        destKind: "section",
+        destId: dest.id,
+        destLabel: dest.label,
+      },
+      `hero:${index}:dest`,
+    );
+    setHeroDestPicker(null);
+  };
+
+  const applyHeroProduct = async (index: number, product: AdminProduct) => {
+    const href = productHrefFromSlug(product.slug);
+    await patchHeroSlide(
+      index,
+      {
+        href,
+        destKind: "product",
+        destId: product.slug,
+        destLabel: product.name,
+      },
+      `hero:${index}:dest`,
+    );
+    setHeroDestPicker(null);
   };
 
   const uploadHeroSlot = async (index: number, kind: "desktop" | "mobile", file: File) => {
@@ -363,7 +425,11 @@ export function AdminLandingContentPanel({ active, showToast }: Props) {
 
   const resetHeroSlide = async (index: number) => {
     if (!homeContent) return;
-    await patchHeroSlide(index, { desktop: "", mobile: "" }, `hero:${index}:reset`);
+    await patchHeroSlide(
+      index,
+      { desktop: "", mobile: "", href: "", destKind: "", destId: "", destLabel: "" },
+      `hero:${index}:reset`,
+    );
   };
 
   const tabs: { id: TabId; label: string }[] = [
@@ -482,6 +548,127 @@ export function AdminLandingContentPanel({ active, showToast }: Props) {
                       onPickUrl={(url) => void applyHeroSlotUrl(index, "mobile", url)}
                       aspect="4 / 5"
                     />
+                  </div>
+                  <div style={{ marginTop: 14 }}>
+                    <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 8 }}>
+                      Destino al hacer clic:{" "}
+                      <strong style={{ color: "var(--dark)" }}>
+                        {slide.destLabel || slide.href || "Sin destino personalizado"}
+                      </strong>
+                    </div>
+                    {heroDestPicker === index ? (
+                      <div
+                        style={{
+                          padding: 12,
+                          borderRadius: 12,
+                          border: "1px solid rgba(200,168,162,0.35)",
+                          background: "#fff",
+                        }}
+                      >
+                        {heroDestMode === "ask" ? (
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            <span style={{ fontSize: 13, fontWeight: 600, alignSelf: "center" }}>
+                              Quiero que me lleve a:
+                            </span>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              onClick={() => setHeroDestMode("section")}
+                            >
+                              Sección
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              onClick={() => {
+                                setHeroDestMode("product");
+                                void ensureProducts();
+                              }}
+                            >
+                              Producto
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline"
+                              onClick={() => setHeroDestPicker(null)}
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        ) : null}
+                        {heroDestMode === "section" ? (
+                          <div style={{ display: "grid", gap: 6 }}>
+                            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Elige una sección</div>
+                            {HOME_HERO_SECTION_DESTINATIONS.map((dest) => (
+                              <button
+                                key={dest.id}
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                style={{ justifyContent: "flex-start" }}
+                                disabled={busyKey != null}
+                                onClick={() => void applyHeroSection(index, dest.id)}
+                              >
+                                {dest.label}{" "}
+                                <span style={{ color: "var(--text-muted)", marginLeft: 6 }}>{dest.href}</span>
+                              </button>
+                            ))}
+                            <button type="button" className="btn btn-outline btn-sm" onClick={() => setHeroDestMode("ask")}>
+                              Atrás
+                            </button>
+                          </div>
+                        ) : null}
+                        {heroDestMode === "product" ? (
+                          <div>
+                            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Buscar producto</div>
+                            <input
+                              className="form-input"
+                              value={productSearch}
+                              onChange={(e) => setProductSearch(e.target.value)}
+                              placeholder="Escribe el nombre…"
+                              style={{ marginBottom: 8 }}
+                            />
+                            <div style={{ maxHeight: 220, overflow: "auto", display: "grid", gap: 4 }}>
+                              {productOptions
+                                .filter((p) =>
+                                  !productSearch.trim()
+                                    ? true
+                                    : p.name.toLowerCase().includes(productSearch.trim().toLowerCase()),
+                                )
+                                .slice(0, 40)
+                                .map((p) => (
+                                  <button
+                                    key={p.id}
+                                    type="button"
+                                    className="btn btn-outline btn-sm"
+                                    style={{ justifyContent: "flex-start" }}
+                                    disabled={busyKey != null}
+                                    onClick={() => void applyHeroProduct(index, p)}
+                                  >
+                                    {p.name}
+                                  </button>
+                                ))}
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              style={{ marginTop: 8 }}
+                              onClick={() => setHeroDestMode("ask")}
+                            >
+                              Atrás
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={busyKey != null}
+                        onClick={() => openHeroDestPicker(index)}
+                      >
+                        Quiero que me lleve a…
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

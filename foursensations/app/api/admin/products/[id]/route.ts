@@ -197,6 +197,9 @@ export async function PUT(req: NextRequest, { params }: RouteCtx) {
         ...(d.externalRef !== undefined && { externalRef: nextExternalRef }),
         ...(d.colorHex !== undefined && { colorHex: d.colorHex ? d.colorHex.toUpperCase() : null }),
         ...(d.colorName !== undefined && { colorName: d.colorName?.trim() || null }),
+        ...(d.sizeCode !== undefined && {
+          sizeCode: d.sizeCode?.trim() ? d.sizeCode.trim().toUpperCase() : null,
+        }),
         ...(d.isNew !== undefined && { isNew: d.isNew }),
         ...(d.featuredInHome !== undefined && { featuredInHome: d.featuredInHome }),
         ...(d.active !== undefined && { active: d.active }),

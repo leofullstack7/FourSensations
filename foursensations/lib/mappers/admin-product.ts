@@ -43,6 +43,7 @@ export function prismaProductToAdmin(p: ProductWithImages): AdminProduct {
     variantGroupOrder: p.variantGroupOrder ?? null,
     colorHex: p.colorHex ?? null,
     colorName: p.colorName ?? null,
+    sizeCode: (p as { sizeCode?: string | null }).sizeCode ?? null,
     imageUrl: p.imageUrl,
     images: mapImages(p.images),
     aiGeneratedFields: parseAiGeneratedFields(p.aiGeneratedFields) as AiGeneratedFieldsMap,
