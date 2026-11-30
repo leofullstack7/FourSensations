@@ -20,6 +20,7 @@ import { enrichStorefrontDisplayProducts } from "@/lib/store/variant-groups";
 import {
   adaptProductForCategoryListing,
   categorySlugMatchKeys,
+  prioritizeSecondCategoryListings,
 } from "@/lib/store/category-membership";
 import { toFastProductMediaUrl } from "@/lib/util/image-url";
 
@@ -256,12 +257,14 @@ export async function getStorefrontCategoryProductsPage(
 
     const products = rows
       .map((r) => rowToStore(r, r.images))
-      .map((p) => adaptProductForCategoryListing(p, categorySlug));
-    const featuredIds = cat?.storefrontFeaturedProductIds ?? [];
-    const ordered = orderCategoryProductsByFeatured(
+      .map((p) => adaptProductForCategoryListing(p, categorySlug, cat?.name ?? undefined));
+    const baseFeatured = cat?.storefrontFeaturedProductIds ?? [];
+    const featuredIds = prioritizeSecondCategoryListings(
       products,
-      featuredIds.length > 0 ? featuredIds : defaultFeaturedProductIds(products),
+      baseFeatured.length > 0 ? baseFeatured : defaultFeaturedProductIds(products),
+      categorySlug,
     );
+    const ordered = orderCategoryProductsByFeatured(products, featuredIds);
     const page = ordered.slice(skip, skip + take);
     return {
       products: enrichStorefrontDisplayProducts(page, products),
@@ -304,9 +307,12 @@ export async function getStorefrontProductsByCategory(categorySlug: string): Pro
         });
         const products = rows
           .map((r) => rowToStore(r, r.images))
-          .map((p) => adaptProductForCategoryListing(p, categorySlug));
-        const ids =
-          featuredIds.length > 0 ? featuredIds : defaultFeaturedProductIds(products);
+          .map((p) => adaptProductForCategoryListing(p, categorySlug, cat?.name ?? undefined));
+        const ids = prioritizeSecondCategoryListings(
+          products,
+          featuredIds.length > 0 ? featuredIds : defaultFeaturedProductIds(products),
+          categorySlug,
+        );
         return orderCategoryProductsByFeatured(products, ids);
       },
       ["storefront-products-by-category-v17-cat2", categorySlug],

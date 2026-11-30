@@ -10738,7 +10738,7 @@ function AdminProductDetailModal({
                   }}
                 />
                 <AdminCreatableSelect
-                  label="2ª subcategoría"
+                  label="2ª subcategoría (obligatoria si hay 2ª categoría)"
                   value={editSubcategory2}
                   options={subcategory2SelectOptions}
                   onChange={setEditSubcategory2}
@@ -11136,6 +11136,14 @@ function AdminProductDetailModal({
 
                     try {
                       const cat2 = editCategory2.trim();
+                      if (cat2 && cat2 !== editCategory.trim() && !editSubcategory2.trim()) {
+                        showToast(
+                          "Elige también la 2ª subcategoría para que el producto se vea bien en esa vitrina.",
+                          "danger",
+                          "⚠️",
+                        );
+                        return;
+                      }
                       await onSave({
                         name: editName.trim(),
                         brand: editBrand.trim() || "Four Sensations",
