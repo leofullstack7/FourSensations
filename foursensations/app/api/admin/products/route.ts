@@ -209,6 +209,10 @@ export async function POST(req: NextRequest) {
     revalidatePath(`/categoria/${row.category}`);
     if (row.category2) revalidatePath(`/categoria/${row.category2}`);
     revalidatePath(`/producto/${row.slug}`);
+    if (row.category2) {
+      const { revalidateStorefrontMenu } = await import("@/lib/server/revalidate-storefront-menu");
+      revalidateStorefrontMenu();
+    }
 
     return noStoreJson({ product: prismaProductToAdmin(row) }, { status: 201 });
   } catch (e) {

@@ -235,11 +235,20 @@ export async function PUT(req: NextRequest, { params }: RouteCtx) {
       d.originalPrice !== undefined ||
       d.wholesalePrice !== undefined ||
       d.category !== undefined ||
-      d.category2 !== undefined
+      d.category2 !== undefined ||
+      d.subcategory2 !== undefined
     ) {
       revalidateStorefrontProducts();
       revalidatePath(`/producto/${row.slug}`);
       revalidatePath("/mayorista");
+      const catSlugs = [row.category, row.category2].filter(Boolean) as string[];
+      for (const slug of catSlugs) {
+        revalidatePath(`/categoria/${slug}`);
+      }
+      if (d.category2 !== undefined || d.subcategory2 !== undefined || d.category !== undefined) {
+        const { revalidateStorefrontMenu } = await import("@/lib/server/revalidate-storefront-menu");
+        revalidateStorefrontMenu();
+      }
     }
 
     await recordCatalogVersionSafe({

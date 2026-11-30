@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import type { MenuConfig } from "@/lib/types/admin";
 import { defaultMenuConfig, filterStorefrontLaunchMenu } from "@/lib/menu-config";
+import { hairSubcategoryForProductName } from "@/lib/hair-subcategories";
 import { prisma } from "@/lib/prisma";
 import { STOREFRONT_MENU_CACHE_TAG } from "@/lib/server/revalidate-storefront-menu";
 
@@ -24,14 +25,21 @@ function menuFromDefault(): StorefrontMenuPayload {
 }
 
 async function fetchStorefrontCategoryMenuFromDb(): Promise<StorefrontMenuPayload> {
-  const rows = await prisma.category.findMany({
-    orderBy: { sortOrder: "asc" },
-    include: { subcategories: { orderBy: { sortOrder: "asc" } } },
-  });
+  const [rows, crossListed] = await Promise.all([
+    prisma.category.findMany({
+      orderBy: { sortOrder: "asc" },
+      include: { subcategories: { orderBy: { sortOrder: "asc" } } },
+    }),
+    prisma.product.findMany({
+      where: { active: true, NOT: { category2: null } },
+      select: { name: true, category2: true, subcategory2: true },
+    }).catch(() => [] as { name: string; category2: string | null; subcategory2: string | null }[]),
+  ]);
   if (rows.length === 0) return menuFromDefault();
 
   const out: MenuConfig = {};
   const slugByCategoryName: Record<string, string> = {};
+  const slugToName = new Map<string, string>();
   for (const c of rows) {
     const subsRecord: Record<string, string[]> = {};
     for (const s of c.subcategories) {
@@ -44,14 +52,33 @@ async function fetchStorefrontCategoryMenuFromDb(): Promise<StorefrontMenuPayloa
       subs: subsRecord,
     };
     slugByCategoryName[c.name] = c.slug;
+    slugToName.set(c.slug, c.name);
   }
+
+  // Productos con 2ª categoría también entran al menú de esa categoría.
+  for (const p of crossListed) {
+    const slug = p.category2?.trim();
+    if (!slug) continue;
+    const catName = slugToName.get(slug);
+    if (!catName || !out[catName]) continue;
+    const dest =
+      hairSubcategoryForProductName(p.name, p.subcategory2) ||
+      p.subcategory2?.trim() ||
+      "General";
+    const subs = out[catName]!.subs;
+    if (!subs[dest]) subs[dest] = [];
+    if (!subs[dest]!.some((n) => n.toLowerCase() === p.name.toLowerCase())) {
+      subs[dest]!.push(p.name);
+    }
+  }
+
   return filterStorefrontLaunchMenu({ config: out, slugByCategoryName });
 }
 
 /** Mega menú desde Prisma: categorías + subcategorías en una query; caché 1 h (prod). */
 const getCachedStorefrontCategoryMenu = unstable_cache(
   async (): Promise<StorefrontMenuPayload> => fetchStorefrontCategoryMenuFromDb(),
-  ["storefront-category-menu-v4"],
+  ["storefront-category-menu-v5-cat2"],
   { revalidate: 3600, tags: [STOREFRONT_MENU_CACHE_TAG] }
 );
 

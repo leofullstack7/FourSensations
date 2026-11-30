@@ -16,6 +16,7 @@ import {
   resolveStorefrontDisplayAfterFilter,
 } from "@/lib/store/variant-groups";
 import { productMatchesHairSubcategory } from "@/lib/hair-subcategories";
+import { effectiveSubcategoryForCategory } from "@/lib/store/category-membership";
 
 export type SubcategoryRow = {
   name: string;
@@ -57,34 +58,52 @@ function subcategoryMatches(productSub: string, filterSub: string): boolean {
   return fold(productSub) === fold(filterSub);
 }
 
-function productMatchesHairGroup(p: StoreProduct, group: string, allowedLines: string[]): boolean {
+function productMatchesHairGroup(
+  p: StoreProduct,
+  group: string,
+  allowedLines: string[],
+  categorySlug: string,
+): boolean {
   if (productMatchesHairSubcategory(p, group)) return true;
+  const effective = effectiveSubcategoryForCategory(p, categorySlug);
   return allowedLines.some(
-    (name) => subcategoryMatches(p.subcategory, name) || fold(p.name) === fold(name),
+    (name) =>
+      subcategoryMatches(p.subcategory, name) ||
+      subcategoryMatches(p.subcategory2 ?? "", name) ||
+      subcategoryMatches(effective, name) ||
+      fold(p.name) === fold(name),
   );
 }
 
-function productMatchesLine(p: StoreProduct, line: string): boolean {
+function productMatchesLine(p: StoreProduct, line: string, categorySlug: string): boolean {
   if (!line) return true;
   const target = fold(line);
-  return fold(p.subcategory) === target || fold(p.name) === target || fold(p.name).includes(target);
+  const effective = fold(effectiveSubcategoryForCategory(p, categorySlug));
+  return (
+    fold(p.subcategory) === target ||
+    fold(p.subcategory2 ?? "") === target ||
+    effective === target ||
+    fold(p.name) === target ||
+    fold(p.name).includes(target)
+  );
 }
 
 type FilterOpts = {
   selectedGrupo: string;
   selectedLine: string;
   subcategoriesFromDb: SubcategoryRow[];
+  categorySlug: string;
 };
 
 function productMatchesCategoryFilters(p: StoreProduct, opts: FilterOpts): boolean {
-  const { selectedGrupo, selectedLine, subcategoriesFromDb } = opts;
+  const { selectedGrupo, selectedLine, subcategoriesFromDb, categorySlug } = opts;
   if (selectedGrupo) {
     const allowed = subcategoriesFromDb
       .filter((s) => normalizeGroup(s.menuTag) === selectedGrupo)
       .map((s) => s.name);
-    if (!productMatchesHairGroup(p, selectedGrupo, allowed)) return false;
+    if (!productMatchesHairGroup(p, selectedGrupo, allowed, categorySlug)) return false;
   }
-  if (selectedLine && !productMatchesLine(p, selectedLine)) return false;
+  if (selectedLine && !productMatchesLine(p, selectedLine, categorySlug)) return false;
   return true;
 }
 
@@ -144,8 +163,8 @@ export function CategoryLandingClient({
   const [selectedLine, setSelectedLine] = useState(defaultLine || defaultProductTag);
 
   const filterOpts = useMemo(
-    () => ({ selectedGrupo, selectedLine, subcategoriesFromDb }),
-    [selectedGrupo, selectedLine, subcategoriesFromDb],
+    () => ({ selectedGrupo, selectedLine, subcategoriesFromDb, categorySlug }),
+    [selectedGrupo, selectedLine, subcategoriesFromDb, categorySlug],
   );
 
   const syncUrl = useCallback(

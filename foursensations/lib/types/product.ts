@@ -10,6 +10,10 @@ export type StoreProduct = {
   brand: string;
   category: string;
   subcategory: string;
+  /** Segunda categoría (slug); el producto también aparece en esa vitrina. */
+  category2?: string | null;
+  /** Subcategoría asociada a `category2`. */
+  subcategory2?: string | null;
   tags: string[];
   price: number;
   originalPrice: number | null;

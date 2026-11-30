@@ -110,7 +110,11 @@ export function hairSubcategoryForProductName(name: string, dbSubcategory?: stri
 }
 
 export function productMatchesHairSubcategory(
-  product: { name: string; subcategory?: string | null },
+  product: {
+    name: string;
+    subcategory?: string | null;
+    subcategory2?: string | null;
+  },
   subcategory: string,
 ): boolean {
   const want = normalizeName(subcategory);
@@ -118,5 +122,8 @@ export function productMatchesHairSubcategory(
   const resolved = hairSubcategoryForProductName(product.name, product.subcategory);
   if (resolved && normalizeName(resolved) === want) return true;
   if (product.subcategory && normalizeName(product.subcategory) === want) return true;
+  const resolved2 = hairSubcategoryForProductName(product.name, product.subcategory2);
+  if (resolved2 && normalizeName(resolved2) === want) return true;
+  if (product.subcategory2 && normalizeName(product.subcategory2) === want) return true;
   return false;
 }

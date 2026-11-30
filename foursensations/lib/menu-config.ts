@@ -19,14 +19,21 @@ export function remapHairMenuSubs(existing: Record<string, string[]> | undefined
       .flat()
       .map((name) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()),
   );
+  const hairGroups = new Set(HAIR_SUBCATEGORY_ORDER.map((g) => g));
 
-  for (const name of Object.values(existing ?? {}).flat()) {
-    const dest = hairSubcategoryForProductName(name);
-    if (!dest) continue;
-    const key = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    grouped[dest].push(name);
+  for (const [group, names] of Object.entries(existing ?? {})) {
+    for (const name of names) {
+      const dest =
+        hairSubcategoryForProductName(name) ||
+        (hairGroups.has(group as (typeof HAIR_SUBCATEGORY_ORDER)[number])
+          ? (group as (typeof HAIR_SUBCATEGORY_ORDER)[number])
+          : null);
+      if (!dest) continue;
+      const key = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      grouped[dest].push(name);
+    }
   }
 
   return grouped;

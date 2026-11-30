@@ -17,6 +17,10 @@ import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/slugify";
 import { normalizeMenuLookup } from "@/lib/store/menu-item-href";
 import { enrichStorefrontDisplayProducts } from "@/lib/store/variant-groups";
+import {
+  adaptProductForCategoryListing,
+  categorySlugMatchKeys,
+} from "@/lib/store/category-membership";
 import { toFastProductMediaUrl } from "@/lib/util/image-url";
 
 /**
@@ -61,6 +65,8 @@ type ProductRow = {
   brand: string;
   category: string;
   subcategory: string;
+  category2?: string | null;
+  subcategory2?: string | null;
   tags: string[];
   price: number;
   originalPrice: number | null;
@@ -111,6 +117,8 @@ function rowToStore(p: ProductRow, galleryRows: { url: string }[] = []): StorePr
     brand: p.brand,
     category: p.category,
     subcategory: p.subcategory,
+    category2: p.category2?.trim() || null,
+    subcategory2: p.subcategory2?.trim() || null,
     tags: Array.isArray(p.tags) ? p.tags : [],
     price: resolved.price,
     originalPrice: resolved.originalPrice,
@@ -179,15 +187,23 @@ const CROSS_LISTED_SLUGS: Record<string, string[]> = {
   "cuidado-corporal": ["suspiros"],
 };
 
-function categoryProductWhere(categorySlug: string, excludeIds: string[] = []) {
+function categoryProductWhere(
+  categorySlug: string,
+  excludeIds: string[] = [],
+  extraKeys: string[] = [],
+) {
   const also = CROSS_LISTED_SLUGS[categorySlug] ?? [];
+  const keys = [...new Set([...categorySlugMatchKeys(categorySlug), ...extraKeys])].filter(Boolean);
+  const categoryOr = keys.flatMap((key) => [
+    { category: { equals: key, mode: "insensitive" as const } },
+    { category2: { equals: key, mode: "insensitive" as const } },
+  ]);
   return {
     active: true,
     AND: [
       {
         OR: [
-          { category: categorySlug },
-          { category2: categorySlug },
+          ...categoryOr,
           ...(also.length > 0 ? [{ slug: { in: also } }] : []),
         ],
       },
@@ -202,11 +218,12 @@ export async function getStorefrontCategoryProductsPage(
   const { skip, take, excludeIds = [] } = opts;
 
   if (!process.env.DATABASE_URL) {
+    const filtered = mockProducts.filter(
+      (p) => p.category === categorySlug || p.category2 === categorySlug,
+    );
     const all = orderCategoryProductsByFeatured(
-      mockProducts.filter((p) => p.category === categorySlug),
-      excludeIds.length > 0 ? excludeIds : defaultFeaturedProductIds(
-        mockProducts.filter((p) => p.category === categorySlug),
-      ),
+      filtered.map((p) => adaptProductForCategoryListing(p, categorySlug)),
+      excludeIds.length > 0 ? excludeIds : defaultFeaturedProductIds(filtered),
     );
     const rest = all.filter((p) => !excludeIds.includes(p.id));
     const page = rest.slice(skip, skip + take);
@@ -221,23 +238,25 @@ export async function getStorefrontCategoryProductsPage(
     const { ensureStoreSchemaExtras } = await import("@/lib/server/ensure-schema");
     await ensureStoreSchemaExtras();
     const exclude = excludeIds.filter(Boolean);
-    const where = categoryProductWhere(categorySlug, exclude);
 
-    const [cat, rows] = await Promise.all([
-      prisma.category.findUnique({
-        where: { slug: categorySlug },
-        select: { storefrontFeaturedProductIds: true },
-      }),
-      prisma.product.findMany({
-        where,
-        orderBy: [{ featuredInHome: "desc" }, { createdAt: "desc" }, { name: "asc" }],
-        include: {
-          images: { orderBy: { sortOrder: "asc" }, take: 80 },
-        },
-      }),
-    ]);
+    const cat = await prisma.category.findUnique({
+      where: { slug: categorySlug },
+      select: { name: true, storefrontFeaturedProductIds: true },
+    });
+    const extraKeys = cat?.name ? categorySlugMatchKeys(cat.name) : [];
+    const where = categoryProductWhere(categorySlug, exclude, extraKeys);
 
-    const products = rows.map((r) => rowToStore(r, r.images));
+    const rows = await prisma.product.findMany({
+      where,
+      orderBy: [{ featuredInHome: "desc" }, { createdAt: "desc" }, { name: "asc" }],
+      include: {
+        images: { orderBy: { sortOrder: "asc" }, take: 80 },
+      },
+    });
+
+    const products = rows
+      .map((r) => rowToStore(r, r.images))
+      .map((p) => adaptProductForCategoryListing(p, categorySlug));
     const featuredIds = cat?.storefrontFeaturedProductIds ?? [];
     const ordered = orderCategoryProductsByFeatured(
       products,
@@ -250,17 +269,21 @@ export async function getStorefrontCategoryProductsPage(
       hasMore: skip + page.length < ordered.length,
     };
   } catch {
-    const all = mockProducts.filter((p) => p.category === categorySlug);
-    const rest = all.filter((p) => !excludeIds.includes(p.id));
+    const filtered = mockProducts.filter(
+      (p) => p.category === categorySlug || p.category2 === categorySlug,
+    );
+    const rest = filtered.filter((p) => !excludeIds.includes(p.id));
     const page = rest.slice(skip, skip + take);
-    return { products: page, totalCount: all.length, hasMore: skip + page.length < rest.length };
+    return { products: page, totalCount: filtered.length, hasMore: skip + page.length < rest.length };
   }
 }
 
 /** Productos activos de una categoría (payload reducido vs catálogo completo). */
 export async function getStorefrontProductsByCategory(categorySlug: string): Promise<StoreProduct[]> {
   if (!process.env.DATABASE_URL) {
-    const list = mockProducts.filter((p) => p.category === categorySlug);
+    const list = mockProducts
+      .filter((p) => p.category === categorySlug || p.category2 === categorySlug)
+      .map((p) => adaptProductForCategoryListing(p, categorySlug));
     return orderCategoryProductsByFeatured(list, defaultFeaturedProductIds(list));
   }
   try {
@@ -268,28 +291,31 @@ export async function getStorefrontProductsByCategory(categorySlug: string): Pro
       async () => {
         const cat = await prisma.category.findUnique({
           where: { slug: categorySlug },
-          select: { storefrontFeaturedProductIds: true },
+          select: { name: true, storefrontFeaturedProductIds: true },
         });
         const featuredIds = cat?.storefrontFeaturedProductIds ?? [];
+        const extraKeys = cat?.name ? categorySlugMatchKeys(cat.name) : [];
+        const where = categoryProductWhere(categorySlug, [], extraKeys);
 
         const rows = await prisma.product.findMany({
-          where: {
-            active: true,
-            OR: [{ category: categorySlug }, { category2: categorySlug }],
-          },
+          where,
           orderBy: [{ featuredInHome: "desc" }, { name: "asc" }],
           include: productStoreInclude,
         });
-        const products = rows.map((r) => rowToStore(r, r.images));
+        const products = rows
+          .map((r) => rowToStore(r, r.images))
+          .map((p) => adaptProductForCategoryListing(p, categorySlug));
         const ids =
           featuredIds.length > 0 ? featuredIds : defaultFeaturedProductIds(products);
         return orderCategoryProductsByFeatured(products, ids);
       },
-      ["storefront-products-by-category-v16-create-revalidate", categorySlug],
+      ["storefront-products-by-category-v17-cat2", categorySlug],
       { revalidate: 300, tags: [categoryProductsCacheTag(categorySlug)] },
     )();
   } catch {
-    const list = mockProducts.filter((p) => p.category === categorySlug);
+    const list = mockProducts
+      .filter((p) => p.category === categorySlug || p.category2 === categorySlug)
+      .map((p) => adaptProductForCategoryListing(p, categorySlug));
     return orderCategoryProductsByFeatured(list, defaultFeaturedProductIds(list));
   }
 }
