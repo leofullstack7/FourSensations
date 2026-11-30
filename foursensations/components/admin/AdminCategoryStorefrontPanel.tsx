@@ -306,12 +306,12 @@ export function AdminCategoryStorefrontPanel({
                 {selectedCat?.icon} Orden en tienda — {selectedCat?.name}
               </span>
               <span className="cat-vitrina-stage__hint">
-                {featuredIds.length} en vitrina · {totalInCategory} activos en la categoría
+                {featuredIds.length} en vitrina · {totalInCategory} activos (categoría + 2ª categoría)
               </span>
             </div>
             <p className="cat-vitrina-stage__help">
-              Arrastra desde el catálogo inferior o reordena con las flechas. El hueco vacío al final sirve para
-              soltar un producto nuevo. Busca arriba para resaltar un producto ya en la vitrina.
+              Incluye productos cuya categoría primaria o 2ª categoría sea esta. Arrastra desde el catálogo
+              inferior o reordena con las flechas. El hueco vacío al final sirve para soltar un producto nuevo.
             </p>
             <div className="cat-vitrina-stage__tools">
               <input
@@ -369,7 +369,10 @@ export function AdminCategoryStorefrontPanel({
                         {productThumb(p)}
                         <div className="cat-vitrina-card__meta">
                           <div className="cat-vitrina-card__name">{p.name}</div>
-                          <div className="cat-vitrina-card__sub">{formatPrice(p.price)}</div>
+                          <div className="cat-vitrina-card__sub">
+                            {p.viaSecondCategory ? "2ª cat · " : ""}
+                            {formatPrice(p.price)}
+                          </div>
                         </div>
                         <button
                           type="button"
@@ -432,6 +435,7 @@ export function AdminCategoryStorefrontPanel({
                     <div className="cat-vitrina-card__meta">
                       <div className="cat-vitrina-card__name">{p.name}</div>
                       <div className="cat-vitrina-card__sub">
+                        {p.viaSecondCategory ? "2ª cat · " : ""}
                         {p.subcategory} · {formatPrice(p.price)}
                       </div>
                     </div>

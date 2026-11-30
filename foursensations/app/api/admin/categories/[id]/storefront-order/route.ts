@@ -15,6 +15,8 @@ import {
   snapshotCategory,
 } from "@/lib/server/catalog-versioning";
 import { recordCatalogVersionSafe } from "@/lib/server/record-catalog-version";
+import { ensureStoreSchemaExtras } from "@/lib/server/ensure-schema";
+import { categorySlugMatchKeys } from "@/lib/store/category-membership";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -34,27 +36,54 @@ export type AdminCategoryStorefrontProductCard = {
   imageUrl: string | null;
   emoji: string | null;
   active: boolean;
+  /** Entra a esta vitrina por category2 (no es su categoría primaria). */
+  viaSecondCategory?: boolean;
 };
 
-function mapProduct(row: {
-  id: string;
-  name: string;
-  brand: string;
-  subcategory: string;
-  price: number;
-  imageUrl: string | null;
-  emoji: string | null;
-  active: boolean;
-}): AdminCategoryStorefrontProductCard {
+function categoryMembershipWhere(slug: string, categoryName?: string | null) {
+  const keys = [...new Set([...categorySlugMatchKeys(slug), ...(categoryName ? categorySlugMatchKeys(categoryName) : [])])];
+  return {
+    OR: keys.flatMap((key) => [
+      { category: { equals: key, mode: "insensitive" as const } },
+      { category2: { equals: key, mode: "insensitive" as const } },
+    ]),
+  };
+}
+
+function mapProduct(
+  row: {
+    id: string;
+    name: string;
+    brand: string;
+    category: string;
+    subcategory: string;
+    category2?: string | null;
+    subcategory2?: string | null;
+    price: number;
+    imageUrl: string | null;
+    emoji: string | null;
+    active: boolean;
+  },
+  categorySlug: string,
+  categoryName: string,
+): AdminCategoryStorefrontProductCard {
+  const keys = new Set(categorySlugMatchKeys(categorySlug).concat(categorySlugMatchKeys(categoryName)));
+  const viaPrimary = categorySlugMatchKeys(row.category).some((k) => keys.has(k));
+  const viaSecond = !viaPrimary && categorySlugMatchKeys(row.category2 ?? "").some((k) => keys.has(k));
+  const subcategory = viaSecond
+    ? row.subcategory2?.trim() || categoryName
+    : row.subcategory;
+
   return {
     id: row.id,
     name: row.name,
     brand: row.brand,
-    subcategory: row.subcategory,
+    subcategory,
     price: row.price,
     imageUrl: row.imageUrl,
     emoji: row.emoji,
     active: row.active,
+    ...(viaSecond ? { viaSecondCategory: true } : {}),
   };
 }
 
@@ -63,6 +92,7 @@ export async function GET(_req: NextRequest, { params }: RouteCtx) {
   if (denied) return denied;
 
   try {
+    await ensureStoreSchemaExtras();
     const category = await prisma.category.findUnique({
       where: { id: params.id },
       select: {
@@ -76,13 +106,16 @@ export async function GET(_req: NextRequest, { params }: RouteCtx) {
     if (!category) return noStoreJson({ error: "Categoría no encontrada" }, { status: 404 });
 
     const products = await prisma.product.findMany({
-      where: { category: category.slug },
+      where: categoryMembershipWhere(category.slug, category.name),
       orderBy: [{ featuredInHome: "desc" }, { name: "asc" }],
       select: {
         id: true,
         name: true,
         brand: true,
+        category: true,
         subcategory: true,
+        category2: true,
+        subcategory2: true,
         price: true,
         imageUrl: true,
         emoji: true,
@@ -90,7 +123,17 @@ export async function GET(_req: NextRequest, { params }: RouteCtx) {
       },
     });
 
-    const activeProducts = products.filter((p) => p.active);
+    const activeProducts = products
+      .filter((p) => p.active)
+      .map((p) => mapProduct(p, category.slug, category.name));
+    // Prioriza los de 2ª categoría al inicio del pool por defecto.
+    activeProducts.sort((a, b) => {
+      const av = a.viaSecondCategory ? 0 : 1;
+      const bv = b.viaSecondCategory ? 0 : 1;
+      if (av !== bv) return av - bv;
+      return a.name.localeCompare(b.name, "es");
+    });
+
     const validIds = new Set(activeProducts.map((p) => p.id));
     const savedIds = normalizeFeaturedProductIds(category.storefrontFeaturedProductIds, validIds);
     const defaultIds = defaultFeaturedProductIds(activeProducts);
@@ -105,7 +148,7 @@ export async function GET(_req: NextRequest, { params }: RouteCtx) {
       },
       featuredIds,
       slotCount: Math.max(featuredIds.length, activeProducts.length),
-      products: activeProducts.map(mapProduct),
+      products: activeProducts,
     });
   } catch (e) {
     console.error("[GET storefront-order]", e);
@@ -118,6 +161,7 @@ export async function PUT(req: NextRequest, { params }: RouteCtx) {
   if (denied) return denied;
 
   try {
+    await ensureStoreSchemaExtras();
     const category = await prisma.category.findUnique({
       where: { id: params.id },
     });
@@ -139,8 +183,8 @@ export async function PUT(req: NextRequest, { params }: RouteCtx) {
     const rows = await prisma.product.findMany({
       where: {
         id: { in: parsed.data.productIds },
-        category: category.slug,
         active: true,
+        ...categoryMembershipWhere(category.slug, category.name),
       },
       select: { id: true },
     });
