@@ -26,6 +26,15 @@ function productThumb(p: AdminCategoryStorefrontProductCard) {
   return <span className="cat-vitrina-card__emoji">{p.emoji || "📦"}</span>;
 }
 
+function VariantCountBadge({ count }: { count?: number }) {
+  if (!count || count < 2) return null;
+  return (
+    <span className="cat-vitrina-card__variants" title={`${count} variantes`}>
+      {count}
+    </span>
+  );
+}
+
 function reorderFeatured(ids: string[], from: number, to: number): string[] {
   const next = [...ids];
   const [item] = next.splice(from, 1);
@@ -374,6 +383,7 @@ export function AdminCategoryStorefrontPanel({
                             {formatPrice(p.price)}
                           </div>
                         </div>
+                        <VariantCountBadge count={p.variantCount} />
                         <button
                           type="button"
                           className="cat-vitrina-card__remove"
@@ -439,6 +449,7 @@ export function AdminCategoryStorefrontPanel({
                         {p.subcategory} · {formatPrice(p.price)}
                       </div>
                     </div>
+                    <VariantCountBadge count={p.variantCount} />
                     <button
                       type="button"
                       className="btn btn-outline btn-sm cat-vitrina-card__add"

@@ -2974,6 +2974,17 @@ function AdminProductListTab({
                         <button type="button" className="btn-table" onClick={() => onView(p)}>
                           👁 Ver
                         </button>
+                        {p.slug?.trim() ? (
+                          <a
+                            className="btn-table"
+                            href={`/producto/${encodeURIComponent(p.slug.trim())}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Abrir ficha pública en la tienda"
+                          >
+                            🌐 Web
+                          </a>
+                        ) : null}
                         <button type="button" className="btn-table danger" onClick={() => onDelete(p.id)}>
                           🗑️
                         </button>
@@ -11049,7 +11060,7 @@ function AdminProductDetailModal({
             paddingTop: 16,
             borderTop: "1px solid var(--line)",
           }}>
-          <div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {!editingMode ? (
               <button
                 type="button"
@@ -11074,6 +11085,16 @@ function AdminProductDetailModal({
                 Cancelar edición
               </button>
             )}
+            {product.slug?.trim() ? (
+              <a
+                className="btn btn-outline"
+                href={`/producto/${encodeURIComponent(product.slug.trim())}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                🌐 Ver en la web
+              </a>
+            ) : null}
           </div>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             {editingMode && (

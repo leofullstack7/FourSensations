@@ -857,6 +857,29 @@
   line-height: 1;
   cursor: pointer;
 }
+.cat-vitrina-card__variants {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  background: var(--dusty-rose, #c9918b);
+  box-shadow: 0 1px 4px rgba(40, 20, 30, 0.18);
+  pointer-events: none;
+  z-index: 1;
+}
+.cat-vitrina-card--pool .cat-vitrina-card__variants {
+  bottom: 44px;
+}
 .cat-vitrina-pool {
   padding: 16px;
   border-radius: var(--radius-lg, 16px);
